@@ -219,8 +219,14 @@
 
         .metric-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(3, 1fr);
             gap: 12px;
+        }
+
+        @media (max-width: 600px) {
+            .metric-grid {
+                grid-template-columns: 1fr;
+            }
         }
 
         .metric-box {
@@ -240,6 +246,10 @@
             background: linear-gradient(135deg, var(--blue-card-start), var(--blue-card-end));
         }
 
+        .metric-box.daily-total {
+            background: linear-gradient(135deg, #064e3b, #047857);
+        }
+
         .metric-label {
             font-size: 11px;
             font-weight: 700;
@@ -248,7 +258,7 @@
         }
 
         .metric-value {
-            font-size: 26px;
+            font-size: 24px;
             font-weight: 700;
             font-family: monospace;
         }
@@ -386,17 +396,140 @@
             overflow: hidden;
         }
 
+        /* Full-Screen Logs Modal */
+        .modal-overlay.fullscreen-overlay {
+            padding: 0;
+            backdrop-filter: none;
+            background: var(--bg-color);
+        }
+
+        .modal-container.fullscreen-container {
+            width: 100vw;
+            height: 100vh;
+            max-width: 100vw;
+            max-height: 100vh;
+            border-radius: 0;
+            box-shadow: none;
+        }
+
         .modal-header {
             padding: 18px 20px;
             border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
         }
 
         .modal-header h2 {
             font-size: 18px;
             font-weight: 700;
+        }
+
+        .log-header-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .log-date-input {
+            padding: 7px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-main);
+            background: #f9fafb;
+            outline: none;
+        }
+
+        .log-date-input:focus {
+            border-color: #047857;
+            background: #ffffff;
+        }
+
+        .compact-motor-summary {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #064e3b;
+            padding: 8px 14px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            align-self: flex-start;
+        }
+
+        .compact-motor-summary strong {
+            font-family: monospace;
+            font-size: 14px;
+            color: #047857;
+        }
+
+        .timeline-container {
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            background: #fafafa;
+            overflow-y: auto;
+            flex: 1;
+            min-height: 240px;
+        }
+
+        .timeline-hour-row {
+            display: grid;
+            grid-template-columns: 72px 1fr;
+            border-bottom: 1px solid var(--border-color);
+            min-height: 44px;
+        }
+
+        .timeline-hour-row:last-child {
+            border-bottom: none;
+        }
+
+        .timeline-hour-label {
+            padding: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            font-family: monospace;
+            color: var(--text-muted);
+            background: #f3f4f6;
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            align-items: flex-start;
+        }
+
+        .timeline-hour-events {
+            padding: 8px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .timeline-event-chip {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-left: 3px solid #047857;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .timeline-event-chip.valve-event {
+            border-left-color: #0284c7;
+        }
+
+        .timeline-empty-slot {
+            font-size: 11px;
+            color: #9ca3af;
+            padding-top: 2px;
         }
 
         .btn-close {
@@ -419,6 +552,7 @@
             display: flex;
             flex-direction: column;
             gap: 16px;
+            flex: 1;
         }
 
         .modal-footer {
@@ -722,6 +856,7 @@
             border-bottom: 1px solid var(--border-color);
             gap: 8px;
             margin-bottom: 12px;
+            flex-wrap: wrap;
         }
 
         .tab-btn {
@@ -931,7 +1066,7 @@
                 </div>
             </div>
 
-            <div class="metric-grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));">
+            <div class="metric-grid">
                 <div class="metric-box start-time">
                     <div class="metric-label">START TIME</div>
                     <div class="metric-value" id="motorStartTime">-- : --</div>
@@ -944,10 +1079,10 @@
                     <div class="metric-subtext" id="motorActiveValveText"><i class="fa-solid fa-hourglass-half"></i> No
                         Active Valve</div>
                 </div>
-                <div class="metric-box" style="background: linear-gradient(135deg, #475569, #334155);">
-                    <div class="metric-label">TOTAL RUN TODAY</div>
-                    <div class="metric-value" id="motorDailyTotalTime" style="color: #38bdf8;">00:00:00</div>
-                    <div class="metric-subtext"><i class="fa-solid fa-chart-pie"></i> <span id="motorDailyRunCountText">0 cycles completed</span></div>
+                <div class="metric-box daily-total">
+                    <div class="metric-label">DAILY MOTOR RUN</div>
+                    <div class="metric-value" id="cardDailyMotorTotal">00h 00m 00s</div>
+                    <div class="metric-subtext"><i class="fa-solid fa-gauge-high"></i> Accumulated Today</div>
                 </div>
             </div>
 
@@ -1261,127 +1396,70 @@
         </div>
     </div>
 
-    <!-- 8. Activity Logs Modal (Full Screen with 24/7 Calendar Date Picker) -->
-    <div class="modal-overlay" id="logsModal" style="padding: 0;">
-        <div class="modal-container" style="max-width: 100vw; width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; display: flex; flex-direction: column;">
-            <div class="modal-header" style="background: linear-gradient(135deg, var(--header-bg-start), var(--header-bg-end)); color: white; padding: 16px 24px; border-radius: 0;">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <i class="fa-solid fa-clipboard-list" style="font-size: 20px; color: #34d399;"></i>
-                    <h2 style="color: white; font-size: 18px;">📋 System Daily Logs (24/7 Activity)</h2>
-                </div>
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <button class="btn btn-secondary" style="padding: 6px 14px; font-size: 12px; background: rgba(255,255,255,0.2); color: white; border: none;" onclick="closeModal('logsModal')">
-                        <i class="fa-solid fa-xmark"></i> Close Fullscreen
-                    </button>
-                </div>
-            </div>
-
-            <!-- Date Selector Filter Bar -->
-            <div style="background: #f8fafc; padding: 14px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <label style="font-size: 13px; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 6px;">
-                        <i class="fa-regular fa-calendar-days" style="color: #047857; font-size: 16px;"></i> Select Date:
+    <!-- 8. Full-Screen Activity Logs Modal -->
+    <div class="modal-overlay fullscreen-overlay" id="logsModal">
+        <div class="modal-container fullscreen-container">
+            <div class="modal-header">
+                <h2>📋 System Activity Logs</h2>
+                <div class="log-header-controls">
+                    <label for="logDatePicker" style="font-size: 12px; font-weight: 700; color: var(--text-muted);">
+                        <i class="fa-regular fa-calendar"></i> Date:
                     </label>
-                    <input type="date" id="logDateSelector" class="form-control" style="width: auto; padding: 6px 14px; font-weight: 600; cursor: pointer;" onchange="handleLogDateChange(this.value)">
-                    <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="selectTodayLogDate()">Today</button>
-                </div>
-
-                <div class="tab-navigation" style="margin-bottom: 0; border-bottom: none;">
-                    <button class="tab-btn active" id="tabBtnDailyUnified" onclick="switchLogTab('dailyUnified')">
-                        <i class="fa-solid fa-calendar-day"></i> Daily Log (24/7 Timeline)
-                    </button>
-                    <button class="tab-btn" id="tabBtnMotorSummary" onclick="switchLogTab('motorSummary')">
-                        <i class="fa-solid fa-bolt"></i> Motor Day Total
-                    </button>
-                    <button class="tab-btn" id="tabBtnValveSummary" onclick="switchLogTab('valveSummary')">
-                        <i class="fa-solid fa-faucet-drip"></i> Valve Day Total
-                    </button>
+                    <input type="date" id="logDatePicker" class="log-date-input" onchange="onLogDateChange(this.value)">
+                    <button class="btn-close" onclick="closeModal('logsModal')">&times;</button>
                 </div>
             </div>
+            <div class="modal-body">
+                <div class="tab-navigation">
+                    <button class="tab-btn active" id="tabBtnMotor" onclick="switchLogTab('motor')">Motor Daily
+                        Log</button>
+                    <button class="tab-btn" id="tabBtnValve" onclick="switchLogTab('valve')">Valve Log</button>
+                    <button class="tab-btn" id="tabBtnTotalValve" onclick="switchLogTab('totalValve')">daily
+                        logs</button>
+                </div>
 
-            <div class="modal-body" style="flex: 1; overflow-y: auto; padding: 24px;">
-                <!-- 1. Unified 24/7 Activity Timeline (Motor & Valves) -->
-                <div id="dailyUnifiedLogContent">
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px;">
-                        <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 14px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #047857; text-transform: uppercase;">Selected Date Motor Total</div>
-                            <div style="font-size: 22px; font-weight: 700; color: #065f46; font-family: monospace;" id="selectedDateMotorTotal">0h 0m 0s</div>
-                        </div>
-                        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #1d4ed8; text-transform: uppercase;">Selected Date All Valves Total</div>
-                            <div style="font-size: 22px; font-weight: 700; color: #1e40af; font-family: monospace;" id="selectedDateValvesTotal">0h 0m 0s</div>
-                        </div>
-                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Operation Events</div>
-                            <div style="font-size: 22px; font-weight: 700; color: #334155; font-family: monospace;" id="selectedDateEventCount">0 events</div>
-                        </div>
-                    </div>
-
-                    <div class="log-table-wrapper" style="max-height: calc(100vh - 280px);">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Event Time</th>
-                                    <th>Equipment / Channel</th>
-                                    <th>Start Time</th>
-                                    <th>End Time</th>
-                                    <th>Runtime Duration</th>
-                                    <th>Operation Mode</th>
-                                    <th>Status Confirmation</th>
-                                </tr>
-                            </thead>
-                            <tbody id="dailyUnifiedLogTableBody">
-                                <tr>
-                                    <td colspan="7" style="text-align: center; color: #9ca3af; padding: 24px;">No logged irrigation activity for the selected date.</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                <div id="motorLogContent" style="display: flex; flex-direction: column; gap: 14px;">
+                    <div class="compact-motor-summary">
+                        <i class="fa-solid fa-bolt" style="color: #047857;"></i>
+                        <span>Daily Motor Total Run Time (<span id="logSelectedDateLabelMotor">Today</span>):</span>
+                        <strong id="logMotorDailyTotalValue">00h 00m 00s</strong>
                     </div>
                 </div>
 
-                <!-- 2. Motor Day Total Tab -->
-                <div id="motorSummaryLogContent" style="display: none;">
-                    <div class="log-table-wrapper" style="max-height: calc(100vh - 280px);">
+                <div id="valveLogContent" style="display: none;">
+                    <div class="log-table-wrapper">
                         <table class="data-table">
                             <thead>
                                 <tr>
                                     <th>Date</th>
-                                    <th>Day Cumulative Motor Runtime</th>
-                                    <th>Cycle Count</th>
-                                    <th>Status</th>
+                                    <th>Valve 1</th>
+                                    <th>Valve 2</th>
+                                    <th>Valve 3</th>
+                                    <th>Valve 4</th>
+                                    <th>Day Total</th>
                                 </tr>
                             </thead>
-                            <tbody id="motorDayTotalTableBody">
+                            <tbody id="valveMatrixTableBody">
                                 <tr>
-                                    <td colspan="4" style="text-align: center; color: #9ca3af; padding: 24px;">No motor activity logged.</td>
+                                    <td colspan="6" style="text-align: center; color: #9ca3af;">No valve activity
+                                        recorded yet.</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
-                <!-- 3. Valve Day Total Tab -->
-                <div id="valveSummaryLogContent" style="display: none;">
-                    <div class="log-table-wrapper" style="max-height: calc(100vh - 280px);">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Valve 1 Runtime</th>
-                                    <th>Valve 2 Runtime</th>
-                                    <th>Valve 3 Runtime</th>
-                                    <th>Valve 4 Runtime</th>
-                                    <th>Day Total Valves</th>
-                                </tr>
-                            </thead>
-                            <tbody id="valveDayTotalTableBody">
-                                <tr>
-                                    <td colspan="6" style="text-align: center; color: #9ca3af; padding: 24px;">No valve activity logged.</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                <div id="totalValveLogContent"
+                    style="display: none; flex: 1; flex-direction: column; gap: 12px; min-height: 0;">
+                    <div class="compact-motor-summary">
+                        <i class="fa-solid fa-clock-rotate-left" style="color: #0284c7;"></i>
+                        <span>24/7 Chronological Timeline (<span id="logSelectedDateLabelTimeline">Today</span>)</span>
                     </div>
+                    <div class="timeline-container" id="dailyTimelineContainer"></div>
                 </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal('logsModal')">Close</button>
             </div>
         </div>
     </div>
@@ -1460,7 +1538,7 @@
         let systemState = {
             motorState: "OFF",
             activeValve: null,
-            transitionValves: null, // For 1s breakless overlap
+            transitionValves: null,
             valves: {
                 1: { state: "CLOSED", startTime: null, lastRun: "Never" },
                 2: { state: "CLOSED", startTime: null, lastRun: "Never" },
@@ -1497,41 +1575,74 @@
 
         let motorLogs = [];
         let valveDailyMatrix = {};
-        let unifiedActivityLogs = []; // 24/7 chronological log entries
-        let selectedLogDateStr = new Date().toISOString().split('T')[0];
+        let dailyMotorSeconds = {};
+        let dailyTimelineEvents = {};
+        let selectedLogDateISO = getTodayISO();
+
         let mainCountdownInterval = null;
         let currentCountdownSec = 0;
         let dragSrcIndex = null;
 
+        function getTodayISO(dateObj = new Date()) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function formatHMS(totalSeconds) {
+            const sec = Math.max(0, Math.floor(totalSeconds));
+            const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+            const m = String(Math.floor((sec % 3600) / 60)).toString().padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${h}h ${m}m ${s}s`;
+        }
+
+        function addTimelineEvent(dateObj, type, label) {
+            const isoKey = getTodayISO(dateObj);
+            if (!dailyTimelineEvents[isoKey]) dailyTimelineEvents[isoKey] = [];
+            dailyTimelineEvents[isoKey].push({
+                timestamp: dateObj.getTime(),
+                hour: dateObj.getHours(),
+                timeStr: dateObj.toTimeString().split(' ')[0],
+                type,
+                label
+            });
+            if (selectedLogDateISO === isoKey) {
+                renderDailyTimeline();
+            }
+        }
+
+        function getMotorSecondsForISO(isoKey) {
+            let total = dailyMotorSeconds[isoKey] || 0;
+            if (systemState.motorState === "ON" && systemState.motorSessionStartTimestamp) {
+                const startISO = getTodayISO(systemState.motorSessionStartTimestamp);
+                const nowISO = getTodayISO(new Date());
+                if (isoKey === nowISO && startISO === nowISO) {
+                    total += Math.max(0, Math.round((new Date() - systemState.motorSessionStartTimestamp) / 1000));
+                }
+            }
+            return total;
+        }
+
+        function updateMotorDailyDisplays() {
+            const todayISO = getTodayISO(new Date());
+            document.getElementById("cardDailyMotorTotal").innerText = formatHMS(getMotorSecondsForISO(todayISO));
+            document.getElementById("logMotorDailyTotalValue").innerText = formatHMS(getMotorSecondsForISO(selectedLogDateISO));
+            document.getElementById("logSelectedDateLabelMotor").innerText = selectedLogDateISO;
+            document.getElementById("logSelectedDateLabelTimeline").innerText = selectedLogDateISO;
+        }
+
         window.addEventListener("DOMContentLoaded", () => {
             initClock();
-            initLogDateSelector();
             updateCyclicSummaries();
-            updateMotorDailyTotalCard();
+            const picker = document.getElementById("logDatePicker");
+            if (picker) picker.value = selectedLogDateISO;
+            updateMotorDailyDisplays();
+            renderDailyTimeline();
             connectMQTT();
+            setInterval(updateMotorDailyDisplays, 1000);
         });
-
-        function initLogDateSelector() {
-            const todayStr = new Date().toISOString().split('T')[0];
-            selectedLogDateStr = todayStr;
-            const input = document.getElementById("logDateSelector");
-            if (input) input.value = todayStr;
-        }
-
-        function selectTodayLogDate() {
-            const todayStr = new Date().toISOString().split('T')[0];
-            selectedLogDateStr = todayStr;
-            const input = document.getElementById("logDateSelector");
-            if (input) input.value = todayStr;
-            handleLogDateChange(todayStr);
-        }
-
-        function handleLogDateChange(dateVal) {
-            selectedLogDateStr = dateVal;
-            renderUnifiedDailyLogTable();
-            renderMotorDayTotalTable();
-            renderValveDayTotalTable();
-        }
 
         function initClock() {
             setInterval(() => {
@@ -1592,12 +1703,26 @@
         function handleIncomingTelemetry(topic, rawPayload) {
             if (!rawPayload) return;
             const payload = rawPayload.trim().toUpperCase();
-            const timeNow = new Date().toLocaleTimeString();
+            const nowObj = new Date();
+            const timeNow = nowObj.toLocaleTimeString();
 
             if (payload === "MOTOR_ON") {
-                systemState.motorState = "ON"; updateMotorUI(true);
+                if (systemState.motorState !== "ON" && !systemState.motorSessionStartTimestamp) {
+                    systemState.motorSessionStartTimestamp = nowObj;
+                }
+                systemState.motorState = "ON";
+                addTimelineEvent(nowObj, "MOTOR", "Motor turned ON");
+                updateMotorUI(true);
             } else if (payload === "MOTOR_OFF") {
-                systemState.motorState = "OFF"; updateMotorUI(false);
+                if (systemState.motorState === "ON" && systemState.motorSessionStartTimestamp) {
+                    const runSec = Math.max(0, Math.round((nowObj - systemState.motorSessionStartTimestamp) / 1000));
+                    const sessionISO = getTodayISO(systemState.motorSessionStartTimestamp);
+                    dailyMotorSeconds[sessionISO] = (dailyMotorSeconds[sessionISO] || 0) + runSec;
+                    systemState.motorSessionStartTimestamp = null;
+                }
+                systemState.motorState = "OFF";
+                addTimelineEvent(nowObj, "MOTOR", "Motor turned OFF");
+                updateMotorUI(false);
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
                 if (match) {
@@ -1606,33 +1731,35 @@
 
                     if (state === "ON") {
                         systemState.valves[vNum].state = "OPEN";
-                        systemState.valves[vNum].startTime = new Date();
+                        systemState.valves[vNum].startTime = nowObj;
                         systemState.activeValve = vNum;
                         systemState.valves[vNum].lastRun = timeNow;
                         systemState.fieldValvesLastRun = `Valve ${vNum} (${timeNow})`;
                         document.getElementById("fieldValvesLastRunText").innerText = systemState.fieldValvesLastRun;
                         document.getElementById(`modalVLast${vNum}`).innerText = timeNow;
                         document.getElementById(`modalVLog${vNum}`).innerText = `Opened at ${timeNow}`;
+                        addTimelineEvent(nowObj, "VALVE", `Valve ${vNum} OPENED`);
                     } else {
                         systemState.valves[vNum].state = "CLOSED";
                         if (systemState.valves[vNum].startTime) {
-                            const runSec = Math.round((new Date() - systemState.valves[vNum].startTime) / 1000);
+                            const runSec = Math.round((nowObj - systemState.valves[vNum].startTime) / 1000);
                             recordValveMatrixLog(vNum, systemState.valves[vNum].startTime, runSec);
                             systemState.valves[vNum].startTime = null;
                         }
                         if (systemState.activeValve === vNum) systemState.activeValve = null;
                         document.getElementById(`modalVLog${vNum}`).innerText = `Closed at ${timeNow}`;
+                        addTimelineEvent(nowObj, "VALVE", `Valve ${vNum} CLOSED`);
                     }
                     renderActiveValveDisplay();
                     updateModalValveBadges(vNum);
                 }
             }
+            updateMotorDailyDisplays();
         }
 
         function renderActiveValveDisplay() {
             const container = document.getElementById("activeValveContainer");
 
-            // Check if in 1s breakless transfer overlap
             if (systemState.transitionValves) {
                 const { oldV, newV } = systemState.transitionValves;
                 container.innerHTML = `
@@ -1697,26 +1824,22 @@
                 }
                 renderActiveValveDisplay();
             }
+            updateMotorDailyDisplays();
         }
 
-        /* 5-Second Water Hammer Prevention Interlocked Breakless Valve Transfer */
+        /* 1-Second Interlocked Breakless Valve Transfer */
         function switchActiveValveInterlocked(newValveNum, callback) {
             const oldV = systemState.activeValve;
             if (oldV && oldV !== newValveNum) {
-                systemState.transitionValves = { oldV, newV: newValveNum };
+                systemState.transitionValves = { oldV, newV };
                 renderActiveValveDisplay();
 
-                // 1. Open NEW valve first
                 publishCommand(`VALVE${newValveNum}_ON`);
-
-                // 2. Wait 5-Second safety overlap to completely prevent water hammer pressure spikes
                 setTimeout(() => {
-                    // 3. After 5s bleed delay, close previous valve
                     publishCommand(`VALVE${oldV}_OFF`);
                     systemState.transitionValves = null;
-                    renderActiveValveDisplay();
                     if (callback) callback();
-                }, 5000);
+                }, 1000);
             } else {
                 publishCommand(`VALVE${newValveNum}_ON`);
                 if (callback) callback();
@@ -1794,6 +1917,7 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
+            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", "Periodic Mode started");
 
             executePeriodicSequenceStep(selectedStartStepIndex);
         }
@@ -2068,6 +2192,7 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
+            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `Manual Mode started (Valve ${vNum})`);
 
             publishCommand("MOTOR_ON");
             switchActiveValveInterlocked(vNum, () => {
@@ -2080,7 +2205,6 @@
             const activeSequence = cyclicPacks[activePackKey].filter(i => i.enabled !== false);
             if (activeSequence.length === 0) return triggerMotorShutdown();
 
-            // CONTINUOUS LOOP LOGIC: Wrap around to step 0 when reaching end
             let targetIdx = index;
             if (targetIdx >= activeSequence.length) {
                 targetIdx = 0;
@@ -2089,7 +2213,6 @@
             const currentItem = activeSequence[targetIdx];
             const durationSec = (currentItem.hr * 3600) + (currentItem.min * 60);
 
-            // Determine next step for preview banner (wrapping for loop)
             const nextIdx = (targetIdx + 1) % activeSequence.length;
             const nextItem = activeSequence[nextIdx];
             const nextCard = document.getElementById("nextValveSectionCard");
@@ -2103,13 +2226,11 @@
                     startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
                 });
             } else {
-                // Complete Shutdown during Rest delay: Motor OFF first (ESP32 will bleed for 5s then turn active valve OFF)
                 publishCommand("MOTOR_OFF");
-                setTimeout(() => {
-                    if (systemState.activeValve) {
-                        publishCommand(`VALVE${systemState.activeValve}_OFF`);
-                    }
-                }, 5000);
+                publishCommand("VALVE1_OFF");
+                publishCommand("VALVE2_OFF");
+                publishCommand("VALVE3_OFF");
+                publishCommand("VALVE4_OFF");
 
                 systemState.activeValve = null;
                 renderActiveValveDisplay();
@@ -2147,14 +2268,11 @@
 
         function triggerMotorShutdown() {
             clearInterval(mainCountdownInterval);
-            // Hydraulic Safety: Motor OFF first. ESP32 keeps active valve open for 5s to dissipate pressure
             publishCommand("MOTOR_OFF");
-            const oldV = systemState.activeValve;
-            setTimeout(() => {
-                if (oldV) {
-                    publishCommand(`VALVE${oldV}_OFF`);
-                }
-            }, 5000);
+            publishCommand("VALVE1_OFF");
+            publishCommand("VALVE2_OFF");
+            publishCommand("VALVE3_OFF");
+            publishCommand("VALVE4_OFF");
 
             systemState.activeValve = null;
             systemState.transitionValves = null;
@@ -2166,215 +2284,101 @@
         function recordMotorLogSession() {
             if (!systemState.motorSessionStartTimestamp) return;
             const endTime = new Date();
-            const durationSec = Math.round((endTime - systemState.motorSessionStartTimestamp) / 1000);
-            const dateStr = systemState.motorSessionStartTimestamp.toISOString().split('T')[0];
-            const startTimeStr = systemState.motorSessionStartTimestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const endTimeStr = endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const durationText = `${Math.floor(durationSec / 60)}m ${durationSec % 60}s`;
+            const durationSec = Math.max(0, Math.round((endTime - systemState.motorSessionStartTimestamp) / 1000));
+            const sessionISO = getTodayISO(systemState.motorSessionStartTimestamp);
+
+            dailyMotorSeconds[sessionISO] = (dailyMotorSeconds[sessionISO] || 0) + durationSec;
 
             motorLogs.unshift({
                 date: systemState.motorSessionStartTimestamp.toLocaleDateString(),
-                dateIso: dateStr,
-                startTime: startTimeStr,
-                endTime: endTimeStr,
-                duration: durationText,
-                durationSec: durationSec,
+                startTime: systemState.motorSessionStartTimestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                endTime: endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                duration: `${Math.floor(durationSec / 60)}m ${durationSec % 60}s`,
                 mode: systemState.currentMode || "MANUAL"
             });
 
-            // Record into 24/7 Unified Activity Log
-            unifiedActivityLogs.unshift({
-                timestamp: endTime,
-                dateIso: dateStr,
-                eventTime: endTimeStr,
-                equipment: "Motor Pump",
-                startTime: startTimeStr,
-                endTime: endTimeStr,
-                duration: durationText,
-                durationSec: durationSec,
-                mode: systemState.currentMode || "MANUAL",
-                status: "Completed (OFF)"
-            });
-
-            updateMotorDailyTotalCard();
-            renderUnifiedDailyLogTable();
-            renderMotorDayTotalTable();
             systemState.motorSessionStartTimestamp = null;
+            updateMotorDailyDisplays();
         }
 
         function recordValveMatrixLog(vNum, startObj, runSec) {
             const dateKey = startObj.toLocaleDateString();
-            const dateStr = startObj.toISOString().split('T')[0];
-            const endTime = new Date();
-            const startTimeStr = startObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const endTimeStr = endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const durationText = `${Math.floor(runSec / 60)}m ${runSec % 60}s`;
-
-            if (!valveDailyMatrix[dateKey]) valveDailyMatrix[dateKey] = { 1: 0, 2: 0, 3: 0, 4: 0, dateIso: dateStr };
+            if (!valveDailyMatrix[dateKey]) valveDailyMatrix[dateKey] = { 1: 0, 2: 0, 3: 0, 4: 0 };
             valveDailyMatrix[dateKey][vNum] += runSec;
-
-            // Record into 24/7 Unified Activity Log
-            unifiedActivityLogs.unshift({
-                timestamp: endTime,
-                dateIso: dateStr,
-                eventTime: endTimeStr,
-                equipment: `Valve ${vNum}`,
-                startTime: startTimeStr,
-                endTime: endTimeStr,
-                duration: durationText,
-                durationSec: runSec,
-                mode: systemState.currentMode || "MANUAL",
-                status: "Closed (Cycle Done)"
-            });
-
-            renderUnifiedDailyLogTable();
-            renderValveDayTotalTable();
+            renderValveMatrixTable();
         }
 
-        function updateMotorDailyTotalCard() {
-            const todayIso = new Date().toISOString().split('T')[0];
-            let totalSec = 0;
-            let count = 0;
-            motorLogs.forEach(l => {
-                if (l.dateIso === todayIso) {
-                    totalSec += (l.durationSec || 0);
-                    count++;
-                }
-            });
-            const h = Math.floor(totalSec / 3600);
-            const m = Math.floor((totalSec % 3600) / 60);
-            const s = totalSec % 60;
-            const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-            const el = document.getElementById("motorDailyTotalTime");
-            if (el) el.innerText = timeStr;
-            const countEl = document.getElementById("motorDailyRunCountText");
-            if (countEl) countEl.innerText = `${count} cycle${count === 1 ? '' : 's'} completed today`;
-        }
-
-        function renderUnifiedDailyLogTable() {
-            const tbody = document.getElementById("dailyUnifiedLogTableBody");
-            if (!tbody) return;
-
-            const filtered = unifiedActivityLogs.filter(item => item.dateIso === selectedLogDateStr);
-
-            let motorSec = 0;
-            let valvesSec = 0;
-            filtered.forEach(item => {
-                if (item.equipment === "Motor Pump") motorSec += item.durationSec;
-                else valvesSec += item.durationSec;
-            });
-
-            const formatHms = (sec) => {
-                const h = Math.floor(sec / 3600);
-                const m = Math.floor((sec % 3600) / 60);
-                const s = sec % 60;
-                return `${h}h ${m}m ${s}s`;
-            };
-
-            const motorTotEl = document.getElementById("selectedDateMotorTotal");
-            if (motorTotEl) motorTotEl.innerText = formatHms(motorSec);
-            const valveTotEl = document.getElementById("selectedDateValvesTotal");
-            if (valveTotEl) valveTotEl.innerText = formatHms(valvesSec);
-            const evtCountEl = document.getElementById("selectedDateEventCount");
-            if (evtCountEl) evtCountEl.innerText = `${filtered.length} event${filtered.length === 1 ? '' : 's'}`;
-
-            if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #9ca3af; padding: 24px;">No logged irrigation activity for date ${selectedLogDateStr}.</td></tr>`;
-                return;
-            }
-
-            tbody.innerHTML = filtered.map(item => `
-                <tr>
-                    <td style="font-family: monospace; font-weight: 600; color: #475569;">${item.eventTime}</td>
-                    <td><b><span class="status-pill ${item.equipment === 'Motor Pump' ? 'online' : 'connecting'}">${item.equipment}</span></b></td>
-                    <td>${item.startTime}</td>
-                    <td>${item.endTime}</td>
-                    <td><b style="color: #047857;">${item.duration}</b></td>
-                    <td><span class="status-pill ${item.mode === 'PERIODIC' ? 'connecting' : 'online'}">${item.mode}</span></td>
-                    <td style="color: #64748b; font-size: 12px;"><i class="fa-solid fa-check"></i> ${item.status}</td>
-                </tr>
-            `).join('');
-        }
-
-        function renderMotorDayTotalTable() {
-            const tbody = document.getElementById("motorDayTotalTableBody");
-            if (!tbody) return;
-
-            // Group motorLogs by date
-            const dayGroups = {};
-            motorLogs.forEach(l => {
-                const d = l.dateIso || l.date;
-                if (!dayGroups[d]) dayGroups[d] = { totalSec: 0, count: 0, displayDate: l.date };
-                dayGroups[d].totalSec += (l.durationSec || 0);
-                dayGroups[d].count++;
-            });
-
-            const dates = Object.keys(dayGroups);
-            if (dates.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #9ca3af; padding: 24px;">No motor activity logged.</td></tr>';
-                return;
-            }
-
-            const formatHms = (sec) => {
-                const h = Math.floor(sec / 3600);
-                const m = Math.floor((sec % 3600) / 60);
-                const s = sec % 60;
-                return `${h}h ${m}m ${s}s`;
-            };
-
-            tbody.innerHTML = dates.map(d => {
-                const item = dayGroups[d];
-                return `
-                    <tr>
-                        <td><b>${item.displayDate}</b> (${d})</td>
-                        <td style="font-size: 15px; font-weight: 700; color: #047857; font-family: monospace;">${formatHms(item.totalSec)}</td>
-                        <td><span class="status-pill online">${item.count} cycle${item.count === 1 ? '' : 's'}</span></td>
-                        <td><span class="status-pill online">Active Record</span></td>
-                    </tr>
-                `;
-            }).join('');
-        }
-
-        function renderValveDayTotalTable() {
-            const tbody = document.getElementById("valveDayTotalTableBody");
-            if (!tbody) return;
-
+        function renderValveMatrixTable() {
+            const tbody = document.getElementById("valveMatrixTableBody");
             const dates = Object.keys(valveDailyMatrix);
-            if (dates.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af; padding: 24px;">No valve activity logged.</td></tr>';
-                return;
-            }
+            if (dates.length === 0) return tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af;">No valve activity recorded yet.</td></tr>';
 
             const formatTime = (sec) => sec > 0 ? `${Math.floor(sec / 60)}m ${sec % 60}s` : '--';
 
             tbody.innerHTML = dates.map(d => {
                 const row = valveDailyMatrix[d];
                 const dayTotalSec = (row[1] || 0) + (row[2] || 0) + (row[3] || 0) + (row[4] || 0);
-                return `
-                    <tr>
-                        <td><b>${d}</b></td>
-                        <td>${formatTime(row[1])}</td>
-                        <td>${formatTime(row[2])}</td>
-                        <td>${formatTime(row[3])}</td>
-                        <td>${formatTime(row[4])}</td>
-                        <td style="color: #047857; font-weight: 700; font-size: 14px;">${formatTime(dayTotalSec)}</td>
-                    </tr>
-                `;
+                return `<tr><td><b>${d}</b></td><td>${formatTime(row[1])}</td><td>${formatTime(row[2])}</td><td>${formatTime(row[3])}</td><td>${formatTime(row[4])}</td><td style="color: #047857; font-weight: 700;">${formatTime(dayTotalSec)}</td></tr>`;
             }).join('');
         }
 
+        function renderDailyTimeline() {
+            const container = document.getElementById("dailyTimelineContainer");
+            if (!container) return;
+            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice().sort((a, b) => a.timestamp - b.timestamp);
+
+            let html = '';
+            for (let h = 0; h < 24; h++) {
+                const hourLabel = `${String(h).padStart(2, '0')}:00`;
+                const matching = dayEvents.filter(ev => ev.hour === h);
+                const eventsHtml = matching.length > 0
+                    ? matching.map(ev => `
+              <div class="timeline-event-chip ${ev.type === 'VALVE' ? 'valve-event' : ''}">
+                <span><strong>${ev.type}:</strong> ${ev.label}</span>
+                <span style="font-family: monospace; color: var(--text-muted);">${ev.timeStr}</span>
+              </div>
+            `).join('')
+                    : `<div class="timeline-empty-slot">No events</div>`;
+
+                html += `
+          <div class="timeline-hour-row">
+            <div class="timeline-hour-label">${hourLabel}</div>
+            <div class="timeline-hour-events">${eventsHtml}</div>
+          </div>
+        `;
+            }
+            container.innerHTML = html;
+        }
+
+        function onLogDateChange(newISO) {
+            if (!newISO) return;
+            selectedLogDateISO = newISO;
+            updateMotorDailyDisplays();
+            renderDailyTimeline();
+        }
+
+        function openModal(id) {
+            if (id === 'periodicSelectModal') updateCyclicSummaries();
+            if (id === 'logsModal') {
+                updateMotorDailyDisplays();
+                renderDailyTimeline();
+            }
+            document.getElementById(id).classList.add("active");
+        }
+        function closeModal(id) { document.getElementById(id).classList.remove("active"); }
+
         function switchLogTab(tab) {
-            document.getElementById("tabBtnDailyUnified").className = `tab-btn ${tab === 'dailyUnified' ? 'active' : ''}`;
-            document.getElementById("tabBtnMotorSummary").className = `tab-btn ${tab === 'motorSummary' ? 'active' : ''}`;
-            document.getElementById("tabBtnValveSummary").className = `tab-btn ${tab === 'valveSummary' ? 'active' : ''}`;
+            document.getElementById("tabBtnMotor").className = `tab-btn ${tab === 'motor' ? 'active' : ''}`;
+            document.getElementById("tabBtnValve").className = `tab-btn ${tab === 'valve' ? 'active' : ''}`;
+            document.getElementById("tabBtnTotalValve").className = `tab-btn ${tab === 'totalValve' ? 'active' : ''}`;
 
-            document.getElementById("dailyUnifiedLogContent").style.display = tab === 'dailyUnified' ? 'block' : 'none';
-            document.getElementById("motorSummaryLogContent").style.display = tab === 'motorSummary' ? 'block' : 'none';
-            document.getElementById("valveSummaryLogContent").style.display = tab === 'valveSummary' ? 'block' : 'none';
+            document.getElementById("motorLogContent").style.display = tab === 'motor' ? 'flex' : 'none';
+            document.getElementById("valveLogContent").style.display = tab === 'valve' ? 'block' : 'none';
+            document.getElementById("totalValveLogContent").style.display = tab === 'totalValve' ? 'flex' : 'none';
 
-            if (tab === 'dailyUnified') renderUnifiedDailyLogTable();
-            if (tab === 'motorSummary') renderMotorDayTotalTable();
-            if (tab === 'valveSummary') renderValveDayTotalTable();
+            if (tab === 'motor') updateMotorDailyDisplays();
+            if (tab === 'valve') renderValveMatrixTable();
+            if (tab === 'totalValve') renderDailyTimeline();
         }
     </script>
 </body>

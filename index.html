@@ -1424,6 +1424,22 @@
                         <span>Daily Motor Total Run Time (<span id="logSelectedDateLabelMotor">Today</span>):</span>
                         <strong id="logMotorDailyTotalValue">00h 00m 00s</strong>
                     </div>
+                    <div class="log-table-wrapper">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Total Run Time</th>
+                                </tr>
+                            </thead>
+                            <tbody id="motorDailyTableBody">
+                                <tr>
+                                    <td colspan="2" style="text-align: center; color: #9ca3af;">No motor activity
+                                        recorded yet.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 <div id="valveLogContent" style="display: none;">
@@ -1453,7 +1469,7 @@
                     style="display: none; flex: 1; flex-direction: column; gap: 12px; min-height: 0;">
                     <div class="compact-motor-summary">
                         <i class="fa-solid fa-clock-rotate-left" style="color: #0284c7;"></i>
-                        <span>24/7 Chronological Timeline (<span id="logSelectedDateLabelTimeline">Today</span>)</span>
+                        <span>Activity Log (<span id="logSelectedDateLabelTimeline">Today</span>)</span>
                     </div>
                     <div class="timeline-container" id="dailyTimelineContainer"></div>
                 </div>
@@ -1631,6 +1647,31 @@
             document.getElementById("logMotorDailyTotalValue").innerText = formatHMS(getMotorSecondsForISO(selectedLogDateISO));
             document.getElementById("logSelectedDateLabelMotor").innerText = selectedLogDateISO;
             document.getElementById("logSelectedDateLabelTimeline").innerText = selectedLogDateISO;
+            renderMotorDailyTable();
+        }
+
+        function renderMotorDailyTable() {
+            const tbody = document.getElementById("motorDailyTableBody");
+            if (!tbody) return;
+
+            const dates = new Set(Object.keys(dailyMotorSeconds));
+            dates.add(getTodayISO(new Date()));
+            if (systemState.motorSessionStartTimestamp) {
+                dates.add(getTodayISO(systemState.motorSessionStartTimestamp));
+            }
+
+            const sortedDates = Array.from(dates).sort((a, b) => b.localeCompare(a));
+            if (sortedDates.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="2" style="text-align: center; color: #9ca3af;">No motor activity recorded yet.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = sortedDates.map(dateISO => `
+                <tr>
+                    <td><b>${dateISO}</b></td>
+                    <td style="color: #047857; font-weight: 700;">${formatHMS(getMotorSecondsForISO(dateISO))}</td>
+                </tr>
+            `).join('');
         }
 
         window.addEventListener("DOMContentLoaded", () => {
@@ -1917,8 +1958,6 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
-            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", "Periodic Mode started");
-
             executePeriodicSequenceStep(selectedStartStepIndex);
         }
 
@@ -2192,8 +2231,6 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
-            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `Manual Mode started (Valve ${vNum})`);
-
             publishCommand("MOTOR_ON");
             switchActiveValveInterlocked(vNum, () => {
                 startCountdownTimer(totalSec, () => triggerMotorShutdown());
@@ -2325,29 +2362,26 @@
         function renderDailyTimeline() {
             const container = document.getElementById("dailyTimelineContainer");
             if (!container) return;
-            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice().sort((a, b) => a.timestamp - b.timestamp);
 
-            let html = '';
-            for (let h = 0; h < 24; h++) {
-                const hourLabel = `${String(h).padStart(2, '0')}:00`;
-                const matching = dayEvents.filter(ev => ev.hour === h);
-                const eventsHtml = matching.length > 0
-                    ? matching.map(ev => `
-              <div class="timeline-event-chip ${ev.type === 'VALVE' ? 'valve-event' : ''}">
-                <span><strong>${ev.type}:</strong> ${ev.label}</span>
-                <span style="font-family: monospace; color: var(--text-muted);">${ev.timeStr}</span>
-              </div>
-            `).join('')
-                    : `<div class="timeline-empty-slot">No events</div>`;
+            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || [])
+                .slice()
+                .sort((a, b) => a.timestamp - b.timestamp);
 
-                html += `
-          <div class="timeline-hour-row">
-            <div class="timeline-hour-label">${hourLabel}</div>
-            <div class="timeline-hour-events">${eventsHtml}</div>
-          </div>
-        `;
+            if (dayEvents.length === 0) {
+                container.innerHTML = '<div class="timeline-empty-slot" style="padding: 16px;">No motor or valve activity recorded for this date.</div>';
+                return;
             }
-            container.innerHTML = html;
+
+            container.innerHTML = dayEvents.map(ev => `
+                <div class="timeline-hour-row">
+                    <div class="timeline-hour-label">${ev.timeStr}</div>
+                    <div class="timeline-hour-events">
+                        <div class="timeline-event-chip ${ev.type === 'VALVE' ? 'valve-event' : ''}">
+                            <span><strong>${ev.type}:</strong> ${ev.label}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
         }
 
         function onLogDateChange(newISO) {

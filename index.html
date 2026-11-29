@@ -1606,6 +1606,7 @@
         let selectedLogDateISO = getTodayISO();
 
         let mainCountdownInterval = null;
+        let valveTransferTimeout = null;
         let currentCountdownSec = 0;
         let dragSrcIndex = null;
 
@@ -1931,17 +1932,26 @@
         /* 1-Second Interlocked Breakless Valve Transfer */
         function switchActiveValveInterlocked(newValveNum, callback) {
             const oldV = systemState.activeValve;
+
+            // Cancel any stale transfer callback before starting a new transfer.
+            if (valveTransferTimeout !== null) {
+                clearTimeout(valveTransferTimeout);
+                valveTransferTimeout = null;
+            }
+
             if (oldV && oldV !== newValveNum) {
-                systemState.transitionValves = { oldV, newV };
+                systemState.transitionValves = { oldV, newV: newValveNum };
                 renderActiveValveDisplay();
 
                 publishCommand(`VALVE${newValveNum}_ON`);
-                setTimeout(() => {
+                valveTransferTimeout = setTimeout(() => {
+                    valveTransferTimeout = null;
                     publishCommand(`VALVE${oldV}_OFF`);
                     systemState.transitionValves = null;
                     if (callback) callback();
                 }, 1000);
             } else {
+                systemState.transitionValves = null;
                 publishCommand(`VALVE${newValveNum}_ON`);
                 if (callback) callback();
             }
@@ -2010,6 +2020,11 @@
 
         function confirmAndStartPeriodicSequence() {
             closeModal('startStepPickerModal');
+            clearInterval(mainCountdownInterval);
+            if (valveTransferTimeout !== null) {
+                clearTimeout(valveTransferTimeout);
+                valveTransferTimeout = null;
+            }
 
             systemState.currentMode = "PERIODIC";
             systemState.motorSessionStartTimestamp = new Date();
@@ -2365,6 +2380,10 @@
 
         function triggerMotorShutdown() {
             clearInterval(mainCountdownInterval);
+            if (valveTransferTimeout !== null) {
+                clearTimeout(valveTransferTimeout);
+                valveTransferTimeout = null;
+            }
             publishCommand("MOTOR_OFF");
             publishCommand("VALVE1_OFF");
             publishCommand("VALVE2_OFF");

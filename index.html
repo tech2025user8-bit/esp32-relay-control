@@ -219,7 +219,7 @@
 
         .metric-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, 1fr);
             gap: 12px;
         }
 
@@ -441,13 +441,20 @@
             font-size: 13px;
             font-weight: 600;
             color: var(--text-main);
-            background: #f9fafb;
+            background: var(--card-bg);
+            accent-color: var(--accent-green);
+            color-scheme: light;
             outline: none;
         }
 
         .log-date-input:focus {
-            border-color: #047857;
-            background: #ffffff;
+            border-color: var(--accent-green);
+            background: var(--card-bg);
+        }
+
+        .log-date-input::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            opacity: 0.8;
         }
 
         .compact-motor-summary {
@@ -1062,6 +1069,8 @@
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <div class="last-run-badge"><i class="fa-solid fa-history"></i> Last Run: <span
                             id="motorLastRunText">Never</span></div>
+                    <div class="last-run-badge"><i class="fa-solid fa-gauge-high"></i> Daily Run: <span
+                            id="cardDailyMotorTotal">00h 00m 00s</span></div>
                     <div id="motorStateBadge" class="state-badge off"><i class="fa-solid fa-power-off"></i> OFF</div>
                 </div>
             </div>
@@ -1078,11 +1087,6 @@
                     <div class="metric-value" id="motorRemainingTime">00:00</div>
                     <div class="metric-subtext" id="motorActiveValveText"><i class="fa-solid fa-hourglass-half"></i> No
                         Active Valve</div>
-                </div>
-                <div class="metric-box daily-total">
-                    <div class="metric-label">DAILY MOTOR RUN</div>
-                    <div class="metric-value" id="cardDailyMotorTotal">00h 00m 00s</div>
-                    <div class="metric-subtext"><i class="fa-solid fa-gauge-high"></i> Accumulated Today</div>
                 </div>
             </div>
 
@@ -1434,8 +1438,7 @@
                             </thead>
                             <tbody id="motorDailyTableBody">
                                 <tr>
-                                    <td colspan="2" style="text-align: center; color: #9ca3af;">No motor activity
-                                        recorded yet.</td>
+                                    <td colspan="2" style="text-align: center; color: #9ca3af;">No motor activity recorded yet.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1467,9 +1470,14 @@
 
                 <div id="totalValveLogContent"
                     style="display: none; flex: 1; flex-direction: column; gap: 12px; min-height: 0;">
-                    <div class="compact-motor-summary">
-                        <i class="fa-solid fa-clock-rotate-left" style="color: #0284c7;"></i>
-                        <span>Activity Log (<span id="logSelectedDateLabelTimeline">Today</span>)</span>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                        <div class="compact-motor-summary">
+                            <i class="fa-solid fa-clock-rotate-left" style="color: #0284c7;"></i>
+                            <span>Activity Log (<span id="logSelectedDateLabelTimeline">Today</span>)</span>
+                        </div>
+                        <button class="btn btn-secondary" type="button" onclick="downloadSelectedDailyLog()">
+                            <i class="fa-solid fa-download"></i> Download
+                        </button>
                     </div>
                     <div class="timeline-container" id="dailyTimelineContainer"></div>
                 </div>
@@ -1550,6 +1558,8 @@
         };
 
         let mqttClient = null;
+        const ESP32_HEARTBEAT_TIMEOUT_MS = 60000;
+        let lastEsp32MessageAt = null;
 
         let systemState = {
             motorState: "OFF",
@@ -1679,10 +1689,12 @@
             updateCyclicSummaries();
             const picker = document.getElementById("logDatePicker");
             if (picker) picker.value = selectedLogDateISO;
+            updateStatusBadges(false);
             updateMotorDailyDisplays();
             renderDailyTimeline();
             connectMQTT();
             setInterval(updateMotorDailyDisplays, 1000);
+            setInterval(updateEsp32Status, 5000);
         });
 
         function initClock() {
@@ -1707,7 +1719,11 @@
             const clientId = "SPD_Dash_" + Math.random().toString(16).substr(2, 8);
             mqttClient = new Paho.MQTT.Client(MQTT_CONFIG.host, MQTT_CONFIG.port, MQTT_CONFIG.path, clientId);
 
-            mqttClient.onConnectionLost = () => { updateStatusBadges(false); setTimeout(connectMQTT, 5000); };
+            mqttClient.onConnectionLost = () => {
+                lastEsp32MessageAt = null;
+                updateStatusBadges(false);
+                setTimeout(connectMQTT, 5000);
+            };
             mqttClient.onMessageArrived = (msg) => { handleIncomingTelemetry(msg.destinationName, msg.payloadString); };
 
             mqttClient.connect({
@@ -1717,7 +1733,11 @@
                     mqttClient.subscribe(MQTT_CONFIG.statusTopic);
                     publishCommand("GET_STATUS");
                 },
-                onFailure: () => { updateStatusBadges(false); setTimeout(connectMQTT, 5000); }
+                onFailure: () => {
+                    lastEsp32MessageAt = null;
+                    updateStatusBadges(false);
+                    setTimeout(connectMQTT, 5000);
+                }
             });
         }
 
@@ -1729,21 +1749,62 @@
             }
         }
 
+        function updateEsp32Status() {
+            const e = document.getElementById("espPill");
+            if (!e) return;
+            const brokerActive = mqttClient && mqttClient.isConnected();
+            const deviceOnline = brokerActive && lastEsp32MessageAt !== null &&
+                (Date.now() - lastEsp32MessageAt) <= ESP32_HEARTBEAT_TIMEOUT_MS;
+            e.className = deviceOnline ? "status-pill online" : "status-pill offline";
+            e.innerText = deviceOnline ? "ONLINE" : "OFFLINE";
+        }
+
         function updateStatusBadges(isConnected) {
             const b = document.getElementById("brokerPill");
-            const e = document.getElementById("espPill");
             if (isConnected) {
-                b.className = "status-pill connected"; b.innerText = "CONNECTED";
-                e.className = "status-pill online"; e.innerText = "ONLINE";
+                b.className = "status-pill connected";
+                b.innerText = "CONNECTED";
             } else {
-                b.className = "status-pill offline"; b.innerText = "DISCONNECTED";
-                e.className = "status-pill offline"; e.innerText = "OFFLINE";
+                b.className = "status-pill offline";
+                b.innerText = "DISCONNECTED";
             }
+            updateEsp32Status();
         }
 
         function handleIncomingTelemetry(topic, rawPayload) {
-            if (!rawPayload) return;
+            if (topic !== MQTT_CONFIG.statusTopic || !rawPayload) return;
             const payload = rawPayload.trim().toUpperCase();
+            const isMotorTelemetry = payload === "MOTOR_ON" || payload === "MOTOR_OFF";
+            const valveMatch = payload.match(/^VALVE([1-4])_(ON|OFF)$/);
+            const isHeartbeat = ["HEARTBEAT", "ONLINE", "ESP32_ONLINE", "PONG", "STATUS"].includes(payload);
+            let explicitOffline = ["OFFLINE", "ESP32_OFFLINE"].includes(payload);
+
+            if (!isMotorTelemetry && !valveMatch && !isHeartbeat && !explicitOffline) {
+                try {
+                    const status = JSON.parse(rawPayload);
+                    if (status && (status.heartbeat === true || status.online === true ||
+                        String(status.status || "").toUpperCase() === "ONLINE")) {
+                        lastEsp32MessageAt = Date.now();
+                        updateEsp32Status();
+                        return;
+                    }
+                    if (status && (status.online === false || String(status.status || "").toUpperCase() === "OFFLINE")) {
+                        lastEsp32MessageAt = null;
+                        updateEsp32Status();
+                        return;
+                    }
+                } catch (e) { /* Ignore non-JSON, unrecognized status payloads. */ }
+                return;
+            }
+
+            if (explicitOffline) {
+                lastEsp32MessageAt = null;
+                updateEsp32Status();
+                return;
+            }
+
+            lastEsp32MessageAt = Date.now();
+            updateEsp32Status();
             const nowObj = new Date();
             const timeNow = nowObj.toLocaleTimeString();
 
@@ -1789,7 +1850,6 @@
                         }
                         if (systemState.activeValve === vNum) systemState.activeValve = null;
                         document.getElementById(`modalVLog${vNum}`).innerText = `Closed at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `Valve ${vNum} CLOSED`);
                     }
                     renderActiveValveDisplay();
                     updateModalValveBadges(vNum);
@@ -2382,6 +2442,34 @@
                     </div>
                 </div>
             `).join('');
+        }
+
+        function downloadSelectedDailyLog() {
+            const dateISO = selectedLogDateISO;
+            const events = (dailyTimelineEvents[dateISO] || [])
+                .slice()
+                .sort((a, b) => a.timestamp - b.timestamp)
+                .filter(ev => ev.type !== "VALVE" || /OPENED|ON/i.test(ev.label));
+            const rows = [["Date", "Event Time", "Activity", "Details"]];
+
+            rows.push([dateISO, "", "Motor Daily Total Run Time", formatHMS(getMotorSecondsForISO(dateISO))]);
+            events.forEach(ev => {
+                rows.push([dateISO, ev.timeStr, ev.type, ev.label]);
+            });
+
+            const csv = rows.map(row => row.map(value => {
+                const text = String(value == null ? "" : value);
+                return `"${text.replace(/"/g, '""')}"`;
+            }).join(",")).join("\r\n");
+            const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `daily-log-${dateISO}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         function onLogDateChange(newISO) {

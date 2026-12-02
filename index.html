@@ -196,32 +196,49 @@
 
     .metric-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
-
-    @media (max-width: 600px) {
-      .metric-grid {
-        grid-template-columns: 1fr;
-      }
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
     }
 
     .metric-box {
-      border-radius: 16px;
-      padding: 16px;
+      border-radius: 14px;
+      padding: 14px;
       color: #ffffff;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
+      min-width: 0;
     }
 
     .metric-box.start-time { background: linear-gradient(135deg, #059669, #10b981); }
     .metric-box.remaining-time { background: linear-gradient(135deg, var(--blue-card-start), var(--blue-card-end)); }
     .metric-box.daily-total { background: linear-gradient(135deg, #064e3b, #047857); }
 
-    .metric-label { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: 0.9; }
-    .metric-value { font-size: 24px; font-weight: 700; font-family: monospace; }
-    .metric-subtext { font-size: 12px; opacity: 0.95; }
+    .metric-label { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .metric-value { font-size: 22px; font-weight: 700; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .metric-subtext { font-size: 12px; opacity: 0.95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    @media (max-width: 600px) {
+      .metric-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .metric-box {
+        padding: 9px 7px;
+        border-radius: 12px;
+        gap: 4px;
+      }
+      .metric-label {
+        font-size: 9px;
+        letter-spacing: -0.2px;
+      }
+      .metric-value {
+        font-size: 12.5px;
+      }
+      .metric-subtext {
+        font-size: 9.5px;
+      }
+    }
 
     .mode-banner {
       background-color: var(--gold-bg);
@@ -509,7 +526,7 @@
       border-color: var(--accent-green); background: #d1fae5; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
     }
 
-    /* Drag-and-Drop Dynamic Items in Cyclic Config */
+    /* Drag-and-Drop Dynamic Items in Periodic Config */
     .dynamic-item-card {
       background: #f8fafc; border: 1px solid var(--border-color);
       padding: 14px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px;
@@ -611,6 +628,21 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+
+    .periodic-off-preview {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #064e3b;
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .periodic-status-pill {
@@ -1087,7 +1119,7 @@
     </div>
   </div>
 
-  <!-- 6B. Periodic Mode Editor Modal (Clock-Based ON/OFF Times) -->
+  <!-- 6B. Periodic Mode Editor Modal (Date + ON Time + Duration -> Auto OFF Time) -->
   <div class="modal-overlay" id="periodicEditorModal" style="z-index: 1050;">
     <div class="modal-container">
       <div class="modal-header">
@@ -1114,7 +1146,7 @@
         </div>
 
         <span style="font-size: 11px; color: var(--text-muted);">
-          <i class="fa-regular fa-clock"></i> Clock-based schedule (24-hour local time). Supports overnight schedules (e.g., 23:00 to 01:00). Automatically sorted chronologically.
+          <i class="fa-regular fa-clock"></i> Select date, ON time, and duration (e.g., 30 min) — OFF time is set automatically. Supports overnight rollovers.
         </span>
 
         <div id="periodicScheduleEntriesList" style="display: flex; flex-direction: column; gap: 10px;"></div>
@@ -1250,8 +1282,8 @@
 
     const HYDRAULIC_TRANSITION_MS = 5000;
     const STORAGE_KEY_CYCLIC = "spd_farm_cyclic_modes_v1";
-    const STORAGE_KEY_PERIODIC = "spd_farm_periodic_modes_v1";
-    const STORAGE_KEY_EXEC_GUARD = "spd_farm_periodic_exec_guard_v1";
+    const STORAGE_KEY_PERIODIC = "spd_farm_periodic_modes_v2";
+    const STORAGE_KEY_EXEC_GUARD = "spd_farm_periodic_exec_guard_v2";
 
     let mqttClient = null;
 
@@ -1286,22 +1318,72 @@
       ]
     };
 
-    /* Periodic Modes Storage (Independent Clock-Based ON/OFF Time Schedules) */
+    function getTodayISO(dateObj = new Date()) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseHHMMToMinutes(hhmm) {
+      if (!hhmm || typeof hhmm !== "string") return 0;
+      const parts = hhmm.split(":");
+      const h = Math.max(0, Math.min(23, parseInt(parts[0], 10) || 0));
+      const m = Math.max(0, Math.min(59, parseInt(parts[1], 10) || 0));
+      return h * 60 + m;
+    }
+
+    function minutesToHHMM(totalMins) {
+      const wrapped = ((Math.floor(totalMins) % 1440) + 1440) % 1440;
+      const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+      const m = String(wrapped % 60).padStart(2, '0');
+      return `${h}:${m}`;
+    }
+
+    function computeOffTimeFromStartAndDuration(onTime, durationHr, durationMin) {
+      const startMin = parseHHMMToMinutes(onTime);
+      const durMins = Math.max(1, (parseInt(durationHr, 10) || 0) * 60 + (parseInt(durationMin, 10) || 0));
+      return minutesToHHMM(startMin + durMins);
+    }
+
+    function addDaysToISO(isoDate, daysToAdd) {
+      const parts = (isoDate || getTodayISO()).split("-");
+      const y = parseInt(parts[0], 10) || new Date().getFullYear();
+      const m = (parseInt(parts[1], 10) || 1) - 1;
+      const d = parseInt(parts[2], 10) || 1;
+      const dt = new Date(y, m, d + daysToAdd);
+      return getTodayISO(dt);
+    }
+
+    function getEntryWindowTimestamps(entry) {
+      const dateStr = entry.date || getTodayISO();
+      const parts = dateStr.split("-");
+      const y = parseInt(parts[0], 10) || new Date().getFullYear();
+      const m = (parseInt(parts[1], 10) || 1) - 1;
+      const d = parseInt(parts[2], 10) || 1;
+      const startMin = parseHHMMToMinutes(entry.onTime);
+      const durMins = Math.max(1, (parseInt(entry.durationHr, 10) || 0) * 60 + (parseInt(entry.durationMin, 10) || 0));
+      const startTs = new Date(y, m, d, Math.floor(startMin / 60), startMin % 60, 0, 0).getTime();
+      const endTs = startTs + durMins * 60000;
+      return { startTs, endTs, offTime: minutesToHHMM(startMin + durMins), crossesMidnight: (startMin + durMins) >= 1440 };
+    }
+
+    /* Periodic Modes Storage (Independent Date + ON Time + Duration -> Auto OFF Time) */
     let periodicModes = {
       periodic1: {
         enabled: true,
         running: false,
         entries: [
-          { id: "p1_1", valveNum: 1, onTime: "12:00", offTime: "13:00", enabled: true },
-          { id: "p1_2", valveNum: 2, onTime: "13:00", offTime: "14:30", enabled: true }
+          { id: "p1_1", date: getTodayISO(), valveNum: 1, onTime: "12:00", durationHr: 1, durationMin: 0, offTime: "13:00", enabled: true },
+          { id: "p1_2", date: getTodayISO(), valveNum: 2, onTime: "13:00", durationHr: 0, durationMin: 30, offTime: "13:30", enabled: true }
         ]
       },
       periodic2: {
         enabled: true,
         running: false,
         entries: [
-          { id: "p2_1", valveNum: 3, onTime: "23:00", offTime: "01:00", enabled: true },
-          { id: "p2_2", valveNum: 4, onTime: "06:00", offTime: "07:00", enabled: true }
+          { id: "p2_1", date: getTodayISO(), valveNum: 3, onTime: "23:00", durationHr: 2, durationMin: 0, offTime: "01:00", enabled: true },
+          { id: "p2_2", date: getTodayISO(), valveNum: 4, onTime: "06:00", durationHr: 0, durationMin: 45, offTime: "06:45", enabled: true }
         ]
       }
     };
@@ -1329,6 +1411,43 @@
     let executedEventTokens = new Set();
     let lastCommandSent = { motor: null, valves: { 1: null, 2: null, 3: null, 4: null } };
 
+    function normalizePeriodicEntry(entry) {
+      const date = entry.date || getTodayISO();
+      const valveNum = parseInt(entry.valveNum, 10) || 1;
+      const onTime = entry.onTime || "08:00";
+      let durationHr = parseInt(entry.durationHr, 10);
+      let durationMin = parseInt(entry.durationMin, 10);
+
+      if (Number.isNaN(durationHr) || Number.isNaN(durationMin)) {
+        if (entry.offTime) {
+          const sMin = parseHHMMToMinutes(onTime);
+          let eMin = parseHHMMToMinutes(entry.offTime);
+          if (eMin <= sMin) eMin += 1440;
+          const diff = Math.max(1, eMin - sMin);
+          durationHr = Math.floor(diff / 60);
+          durationMin = diff % 60;
+        } else {
+          durationHr = 0;
+          durationMin = 30;
+        }
+      }
+      durationHr = Math.max(0, durationHr);
+      durationMin = Math.max(0, Math.min(59, durationMin));
+      if (durationHr === 0 && durationMin === 0) durationMin = 30;
+
+      const offTime = computeOffTimeFromStartAndDuration(onTime, durationHr, durationMin);
+      return {
+        id: entry.id || `p_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+        date,
+        valveNum,
+        onTime,
+        durationHr,
+        durationMin,
+        offTime,
+        enabled: entry.enabled !== false
+      };
+    }
+
     function loadPersistedSchedules() {
       try {
         const savedCyclic = localStorage.getItem(STORAGE_KEY_CYCLIC);
@@ -1347,14 +1466,14 @@
             periodicModes.periodic1 = {
               enabled: parsed.periodic1.enabled !== false,
               running: false,
-              entries: Array.isArray(parsed.periodic1.entries) ? parsed.periodic1.entries : []
+              entries: Array.isArray(parsed.periodic1.entries) ? parsed.periodic1.entries.map(normalizePeriodicEntry) : []
             };
           }
           if (parsed.periodic2) {
             periodicModes.periodic2 = {
               enabled: parsed.periodic2.enabled !== false,
               running: false,
-              entries: Array.isArray(parsed.periodic2.entries) ? parsed.periodic2.entries : []
+              entries: Array.isArray(parsed.periodic2.entries) ? parsed.periodic2.entries.map(normalizePeriodicEntry) : []
             };
           }
         }
@@ -1384,13 +1503,6 @@
         const list = Array.from(executedEventTokens).slice(-200);
         sessionStorage.setItem(STORAGE_KEY_EXEC_GUARD, JSON.stringify(list));
       } catch (e) {}
-    }
-
-    function getTodayISO(dateObj = new Date()) {
-      const y = dateObj.getFullYear();
-      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const d = String(dateObj.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
     }
 
     function formatHMS(totalSeconds) {
@@ -1475,8 +1587,8 @@
 
       document.getElementById("settingsCyclic1Desc").innerText = `${c1} active duration step(s) • Loop sequence`;
       document.getElementById("settingsCyclic2Desc").innerText = `${c2} active duration step(s) • Loop sequence`;
-      document.getElementById("settingsPeriodic1Desc").innerText = `${p1.entries.length} clock entry(s) • ${p1.running ? 'RUNNING' : (p1.enabled ? 'Enabled' : 'Disabled')}`;
-      document.getElementById("settingsPeriodic2Desc").innerText = `${p2.entries.length} clock entry(s) • ${p2.running ? 'RUNNING' : (p2.enabled ? 'Enabled' : 'Disabled')}`;
+      document.getElementById("settingsPeriodic1Desc").innerText = `${p1.entries.length} scheduled window(s) • ${p1.running ? 'RUNNING' : (p1.enabled ? 'Enabled' : 'Disabled')}`;
+      document.getElementById("settingsPeriodic2Desc").innerText = `${p2.entries.length} scheduled window(s) • ${p2.running ? 'RUNNING' : (p2.enabled ? 'Enabled' : 'Disabled')}`;
     }
 
     /* MQTT Connection Engine */
@@ -1961,49 +2073,26 @@
       updateSettingsDescriptions();
     }
 
-    /* ==================== PERIODIC MODE (CLOCK-BASED SCHEDULE) ==================== */
-    function parseHHMMToMinutes(hhmm) {
-      if (!hhmm || typeof hhmm !== "string") return 0;
-      const parts = hhmm.split(":");
-      const h = Math.max(0, Math.min(23, parseInt(parts[0], 10) || 0));
-      const m = Math.max(0, Math.min(59, parseInt(parts[1], 10) || 0));
-      return h * 60 + m;
-    }
-
+    /* ==================== PERIODIC MODE (DATE + ON TIME + DURATION -> AUTO OFF TIME) ==================== */
     function getChronologicalEntries(entries) {
-      return (entries || []).slice().sort((a, b) => parseHHMMToMinutes(a.onTime) - parseHHMMToMinutes(b.onTime));
+      return (entries || []).slice().sort((a, b) => {
+        const wa = getEntryWindowTimestamps(a);
+        const wb = getEntryWindowTimestamps(b);
+        return wa.startTs - wb.startTs;
+      });
     }
 
-    function getPeriodicEntryStatus(modeKey, entry, nowObj = new Date()) {
+    function getPeriodicEntryStatus(modeKey, entry, nowMs = Date.now()) {
       const mode = periodicModes[modeKey];
       if (!mode.enabled || entry.enabled === false) {
         return { code: "disabled", label: "DISABLED" };
       }
 
-      const nowMin = nowObj.getHours() * 60 + nowObj.getMinutes();
-      const startMin = parseHHMMToMinutes(entry.onTime);
-      const endMin = parseHHMMToMinutes(entry.offTime);
-      const crossesMidnight = endMin <= startMin;
-
-      let isActive = false;
-      let isCompleted = false;
-
-      if (!crossesMidnight) {
-        if (nowMin >= startMin && nowMin < endMin) {
-          isActive = true;
-        } else if (nowMin >= endMin) {
-          isCompleted = true;
-        }
-      } else {
-        if (nowMin >= startMin || nowMin < endMin) {
-          isActive = true;
-        }
+      const { startTs, endTs } = getEntryWindowTimestamps(entry);
+      if (nowMs >= startTs && nowMs < endTs) {
+        return mode.running ? { code: "active", label: "ACTIVE" } : { code: "scheduled", label: "SCHEDULED" };
       }
-
-      if (isActive && mode.running) {
-        return { code: "active", label: "ACTIVE" };
-      }
-      if (isCompleted) {
+      if (nowMs >= endTs) {
         return { code: "completed", label: "COMPLETED" };
       }
       return { code: "scheduled", label: "SCHEDULED" };
@@ -2038,19 +2127,21 @@
       const container = document.getElementById("periodicScheduleEntriesList");
 
       if (sorted.length === 0) {
-        container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px; font-size: 13px;">No clock entries configured. Click "+ Add Valve Schedule" to add an ON/OFF window.</div>`;
+        container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px; font-size: 13px;">No schedule entries configured. Click "+ Add Valve Schedule" to add one.</div>`;
         return;
       }
 
-      const nowObj = new Date();
-      container.innerHTML = sorted.map((entry) => {
-        const status = getPeriodicEntryStatus(activePeriodicKey, entry, nowObj);
-        const overnightNote = parseHHMMToMinutes(entry.offTime) <= parseHHMMToMinutes(entry.onTime) ? ' • Crosses Midnight' : '';
+      const nowMs = Date.now();
+      container.innerHTML = sorted.map((rawEntry) => {
+        const entry = normalizePeriodicEntry(rawEntry);
+        const status = getPeriodicEntryStatus(activePeriodicKey, entry, nowMs);
+        const win = getEntryWindowTimestamps(entry);
+        const offDate = win.crossesMidnight ? addDaysToISO(entry.date, 1) : entry.date;
 
         return `
           <div class="periodic-entry-card">
             <div class="periodic-entry-top">
-              <div style="display: flex; align-items: center; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <select class="form-control" style="width: auto; padding: 6px 10px; font-weight: 700;" onchange="updatePeriodicEntryField('${entry.id}', 'valveNum', parseInt(this.value, 10))">
                   <option value="1" ${entry.valveNum === 1 ? 'selected' : ''}>Valve 1</option>
                   <option value="2" ${entry.valveNum === 2 ? 'selected' : ''}>Valve 2</option>
@@ -2058,7 +2149,7 @@
                   <option value="4" ${entry.valveNum === 4 ? 'selected' : ''}>Valve 4</option>
                 </select>
                 <span class="periodic-status-pill ${status.code}">${status.label}</span>
-                <span style="font-size: 11px; color: var(--text-muted);">${overnightNote}</span>
+                <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;"><i class="fa-regular fa-calendar"></i> ${entry.date}${win.crossesMidnight ? ' → ' + offDate : ''}</span>
               </div>
 
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -2074,13 +2165,29 @@
 
             <div class="periodic-entry-times">
               <div>
+                <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Schedule Date</label>
+                <input type="date" class="form-control" value="${entry.date}" onchange="updatePeriodicEntryField('${entry.id}', 'date', this.value)">
+              </div>
+              <div>
                 <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">ON / Start Time</label>
                 <input type="time" class="form-control" value="${entry.onTime}" onchange="updatePeriodicEntryField('${entry.id}', 'onTime', this.value)">
               </div>
+            </div>
+
+            <div class="periodic-entry-times">
               <div>
-                <label style="font-size: 11px; font-weight: 700; color: #dc2626; display: block; margin-bottom: 4px;">OFF / End Time</label>
-                <input type="time" class="form-control" value="${entry.offTime}" onchange="updatePeriodicEntryField('${entry.id}', 'offTime', this.value)">
+                <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">Duration (Hours)</label>
+                <input type="number" min="0" max="23" class="form-control" value="${entry.durationHr}" onchange="updatePeriodicEntryField('${entry.id}', 'durationHr', this.value)">
               </div>
+              <div>
+                <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">Duration (Minutes)</label>
+                <input type="number" min="0" max="59" class="form-control" value="${entry.durationMin}" onchange="updatePeriodicEntryField('${entry.id}', 'durationMin', this.value)">
+              </div>
+            </div>
+
+            <div class="periodic-off-preview">
+              <span><i class="fa-solid fa-power-off" style="color: #dc2626;"></i> Auto OFF Time: <strong style="font-family: monospace;">${win.offTime}</strong> (${offDate})</span>
+              <span style="font-family: monospace; font-size: 11px; color: #047857;">Dur: ${entry.durationHr}h ${entry.durationMin}m</span>
             </div>
           </div>
         `;
@@ -2089,11 +2196,17 @@
 
     function addPeriodicScheduleEntry() {
       const mode = periodicModes[activePeriodicKey];
+      const onTime = "08:00";
+      const durationHr = 0;
+      const durationMin = 30;
       const newEntry = {
         id: `${activePeriodicKey}_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+        date: getTodayISO(),
         valveNum: 1,
-        onTime: "08:00",
-        offTime: "09:00",
+        onTime,
+        durationHr,
+        durationMin,
+        offTime: computeOffTimeFromStartAndDuration(onTime, durationHr, durationMin),
         enabled: true
       };
       mode.entries.push(newEntry);
@@ -2105,10 +2218,28 @@
 
     function updatePeriodicEntryField(entryId, field, value) {
       const mode = periodicModes[activePeriodicKey];
-      const target = mode.entries.find(e => e.id === entryId);
-      if (!target) return;
-      target[field] = value;
-      if (field === 'onTime') {
+      const idx = mode.entries.findIndex(e => e.id === entryId);
+      if (idx === -1) return;
+
+      const updated = { ...mode.entries[idx] };
+      if (field === 'durationHr') {
+        updated.durationHr = Math.max(0, Math.min(23, parseInt(value, 10) || 0));
+      } else if (field === 'durationMin') {
+        updated.durationMin = Math.max(0, Math.min(59, parseInt(value, 10) || 0));
+      } else if (field === 'valveNum') {
+        updated.valveNum = parseInt(value, 10) || 1;
+      } else {
+        updated[field] = value;
+      }
+
+      if ((updated.durationHr || 0) === 0 && (updated.durationMin || 0) === 0) {
+        updated.durationMin = 1;
+      }
+
+      updated.offTime = computeOffTimeFromStartAndDuration(updated.onTime, updated.durationHr, updated.durationMin);
+      mode.entries[idx] = updated;
+
+      if (field === 'date' || field === 'onTime') {
         mode.entries = getChronologicalEntries(mode.entries);
       }
       persistSchedules();
@@ -2206,13 +2337,13 @@
 
     function openPeriodicRunModal() {
       const body = document.getElementById("periodicRunModalBody");
-      const nowObj = new Date();
+      const nowMs = Date.now();
 
       body.innerHTML = ["periodic1", "periodic2"].map((key) => {
         const mode = periodicModes[key];
         const title = key === 'periodic1' ? "Periodic Mode 1" : "Periodic Mode 2";
         const sorted = getChronologicalEntries(mode.entries);
-        const activeEntry = sorted.find(e => getPeriodicEntryStatus(key, e, nowObj).code === "active");
+        const activeEntry = sorted.find(e => getPeriodicEntryStatus(key, e, nowMs).code === "active");
 
         return `
           <div class="periodic-entry-card">
@@ -2220,7 +2351,7 @@
               <div>
                 <h3 style="font-size: 15px; font-weight: 700;">${title}</h3>
                 <p style="font-size: 12px; color: var(--text-muted);">
-                  ${mode.running ? (activeEntry ? `Running Valve ${activeEntry.valveNum} (${activeEntry.onTime}–${activeEntry.offTime})` : 'Running • Monitoring Clock') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled')}
+                  ${mode.running ? (activeEntry ? `Running Valve ${activeEntry.valveNum} (${activeEntry.date} ${activeEntry.onTime}–${activeEntry.offTime})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled')}
                 </p>
               </div>
               <div style="display: flex; gap: 8px;">
@@ -2240,8 +2371,7 @@
 
     function evaluatePeriodicSchedules(forceSync = false) {
       const nowObj = new Date();
-      const dateISO = getTodayISO(nowObj);
-      const nowMin = nowObj.getHours() * 60 + nowObj.getMinutes();
+      const nowMs = nowObj.getTime();
 
       for (const modeKey of ["periodic1", "periodic2"]) {
         const mode = periodicModes[modeKey];
@@ -2250,23 +2380,15 @@
         const sorted = getChronologicalEntries(mode.entries);
         const activeEntries = [];
 
-        for (const entry of sorted) {
+        for (const rawEntry of sorted) {
+          const entry = normalizePeriodicEntry(rawEntry);
           if (entry.enabled === false) continue;
-          const startMin = parseHHMMToMinutes(entry.onTime);
-          const endMin = parseHHMMToMinutes(entry.offTime);
-          const crossesMidnight = endMin <= startMin;
 
-          let effectiveStartISO = dateISO;
-          if (crossesMidnight && nowMin < endMin) {
-            const prevDay = new Date(nowObj.getTime() - 86400000);
-            effectiveStartISO = getTodayISO(prevDay);
-          }
+          const { startTs, endTs } = getEntryWindowTimestamps(entry);
+          const onToken = `${modeKey}:${entry.id}:${startTs}:ON`;
+          const offToken = `${modeKey}:${entry.id}:${endTs}:OFF`;
 
-          const status = getPeriodicEntryStatus(modeKey, entry, nowObj);
-          const onToken = `${modeKey}:${entry.id}:${effectiveStartISO}:ON`;
-          const offToken = `${modeKey}:${entry.id}:${effectiveStartISO}:OFF`;
-
-          if (status.code === "active") {
+          if (nowMs >= startTs && nowMs < endTs) {
             activeEntries.push(entry);
             if (!executedEventTokens.has(onToken) || forceSync) {
               executedEventTokens.add(onToken);
@@ -2280,7 +2402,7 @@
                 updateMotorUI(true);
               });
             }
-          } else if (status.code === "completed" || (!crossesMidnight && nowMin >= endMin)) {
+          } else if (nowMs >= endTs) {
             if (!executedEventTokens.has(offToken) && executedEventTokens.has(onToken)) {
               executedEventTokens.add(offToken);
               persistExecutedTokens();

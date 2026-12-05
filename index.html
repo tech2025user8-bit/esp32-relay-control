@@ -752,6 +752,31 @@
     }
 
     .theme-clock-num:hover { background: rgba(16, 185, 129, 0.2); }
+
+    .log-header-controls .back-button { margin-left: auto; }
+    .back-button { width: 38px; height: 38px; border-radius: 11px; font-size: 15px; flex: 0 0 auto; }
+    .fullscreen-overlay .modal-header { flex-wrap: nowrap; }
+    .fullscreen-overlay .modal-body { min-height: 0; }
+    .periodic-entry-card input[type="date"], .periodic-entry-card input[type="time"],
+    .periodic-entry-card input[type="number"], .periodic-entry-card select {
+      color: var(--text-main); background: #fff; border: 1px solid var(--border-color);
+      border-radius: 10px; font-family: 'Inter', sans-serif; color-scheme: light;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .periodic-entry-card input:focus, .periodic-entry-card select:focus {
+      border-color: var(--accent-green); box-shadow: 0 0 0 3px rgba(16,185,129,.12); outline: none;
+    }
+    .periodic-entry-top { flex-wrap: nowrap; }
+    .periodic-entry-top > div:last-child { margin-left: auto; }
+    .periodic-delete-button { width: 32px; height: 32px; padding: 0 !important; flex: 0 0 auto; }
+    .modal-overlay { will-change: opacity; }
+    .modal-container { transition: transform .2s ease; }
+    .modal-overlay:not(.active) .modal-container { transform: translateY(6px); }
+    @media (max-width: 600px) {
+      .fullscreen-overlay { padding: 0; }
+      .fullscreen-overlay .modal-header { padding: 14px 16px; }
+      .fullscreen-overlay .modal-body { padding: 14px; }
+    }
   </style>
 </head>
 <body>
@@ -1012,11 +1037,11 @@
   </div>
 
   <!-- 5. Settings Menu Modal (Cyclic Mode & Periodic Mode) -->
-  <div class="modal-overlay" id="settingsModal">
-    <div class="modal-container">
+  <div class="modal-overlay fullscreen-overlay" id="settingsModal">
+    <div class="modal-container fullscreen-container">
       <div class="modal-header">
         <h2>⚙ System Settings</h2>
-        <button class="btn-close" onclick="closeModal('settingsModal')">&times;</button>
+        <button class="btn-close back-button" aria-label="Back to dashboard" title="Back" onclick="closeModal('settingsModal')"><i class="fa-solid fa-arrow-left"></i></button>
       </div>
       <div class="modal-body">
         <!-- Main Section 1: Cyclic Mode -->
@@ -1195,7 +1220,7 @@
             <i class="fa-regular fa-calendar"></i> Date:
           </label>
           <input type="date" id="logDatePicker" class="log-date-input" onchange="onLogDateChange(this.value)">
-          <button class="btn-close" onclick="closeModal('logsModal')">&times;</button>
+          <button class="btn-close back-button" aria-label="Back to dashboard" title="Back" onclick="closeModal('logsModal')"><i class="fa-solid fa-arrow-left"></i></button>
         </div>
       </div>
       <div class="modal-body">
@@ -1344,6 +1369,13 @@
       const startMin = parseHHMMToMinutes(onTime);
       const durMins = Math.max(1, (parseInt(durationHr, 10) || 0) * 60 + (parseInt(durationMin, 10) || 0));
       return minutesToHHMM(startMin + durMins);
+    }
+
+    function calculateDurationBetweenTimes(onTime, offTime) {
+      const start = parseHHMMToMinutes(onTime);
+      let end = parseHHMMToMinutes(offTime);
+      if (end <= start) end += 1440;
+      return Math.max(1, end - start);
     }
 
     function addDaysToISO(isoDate, daysToAdd) {
@@ -1784,24 +1816,34 @@
         transitionTimerHandle = null;
       }
 
-      const oldV = systemState.activeValve;
-      if (oldV && oldV !== newValveNum) {
-        systemState.transitionValves = { oldV, newV };
-        renderActiveValveDisplay();
+      /* Include valves from an interrupted transition so no previous valve
+         can remain open after a newer step takes control. */
+      const oldValves = [1, 2, 3, 4].filter(v =>
+        v !== newValveNum &&
+        (systemState.valves[v].state === "OPEN" || lastCommandSent.valves[v] === "ON" ||
+         (systemState.activeValve === v))
+      );
+      const oldV = oldValves.length ? oldValves[0] : null;
 
+      systemState.activeValve = newValveNum;
+      if (oldV) {
+        systemState.transitionValves = { oldV, newV: newValveNum };
+        renderActiveValveDisplay();
         sendMotorCommandDedup("ON");
         sendValveCommandDedup(newValveNum, "ON");
 
         transitionTimerHandle = setTimeout(() => {
-          sendValveCommandDedup(oldV, "OFF");
+          oldValves.forEach(v => sendValveCommandDedup(v, "OFF"));
           systemState.transitionValves = null;
           transitionTimerHandle = null;
           renderActiveValveDisplay();
           if (callback) callback();
         }, HYDRAULIC_TRANSITION_MS);
       } else {
+        systemState.transitionValves = null;
         sendMotorCommandDedup("ON");
         sendValveCommandDedup(newValveNum, "ON");
+        renderActiveValveDisplay();
         if (callback) callback();
       }
     }
@@ -2157,7 +2199,7 @@
                   <input type="checkbox" ${entry.enabled !== false ? 'checked' : ''} onchange="updatePeriodicEntryField('${entry.id}', 'enabled', this.checked)">
                   <span class="slider"></span>
                 </label>
-                <button class="btn btn-danger" style="padding: 5px 10px; font-size: 11px;" onclick="deletePeriodicEntry('${entry.id}')">
+                <button class="btn btn-danger periodic-delete-button" aria-label="Delete valve schedule" title="Delete schedule" onclick="deletePeriodicEntry('${entry.id}')">
                   <i class="fa-solid fa-trash"></i>
                 </button>
               </div>
@@ -2174,7 +2216,11 @@
               </div>
             </div>
 
-            <div class="periodic-entry-times">
+            <div class="periodic-entry-times" style="grid-template-columns: 1fr 1fr 1fr;">
+              <div>
+                <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">OFF / End Time</label>
+                <input type="time" class="form-control" value="${entry.offTime || win.offTime}" onchange="updatePeriodicEntryField('${entry.id}', 'offTime', this.value)">
+              </div>
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">Duration (Hours)</label>
                 <input type="number" min="0" max="23" class="form-control" value="${entry.durationHr}" onchange="updatePeriodicEntryField('${entry.id}', 'durationHr', this.value)">
@@ -2186,7 +2232,7 @@
             </div>
 
             <div class="periodic-off-preview">
-              <span><i class="fa-solid fa-power-off" style="color: #dc2626;"></i> Auto OFF Time: <strong style="font-family: monospace;">${win.offTime}</strong> (${offDate})</span>
+              <span><i class="fa-solid fa-power-off" style="color: #dc2626;"></i> Auto OFF Time: <strong style="font-family: monospace;">${entry.offTime || win.offTime}</strong> (${offDate})</span>
               <span style="font-family: monospace; font-size: 11px; color: #047857;">Dur: ${entry.durationHr}h ${entry.durationMin}m</span>
             </div>
           </div>
@@ -2220,28 +2266,25 @@
       const mode = periodicModes[activePeriodicKey];
       const idx = mode.entries.findIndex(e => e.id === entryId);
       if (idx === -1) return;
-
       const updated = { ...mode.entries[idx] };
-      if (field === 'durationHr') {
-        updated.durationHr = Math.max(0, Math.min(23, parseInt(value, 10) || 0));
-      } else if (field === 'durationMin') {
-        updated.durationMin = Math.max(0, Math.min(59, parseInt(value, 10) || 0));
-      } else if (field === 'valveNum') {
-        updated.valveNum = parseInt(value, 10) || 1;
-      } else {
-        updated[field] = value;
-      }
+      if (field === 'durationHr') updated.durationHr = Math.max(0, Math.min(23, parseInt(value, 10) || 0));
+      else if (field === 'durationMin') updated.durationMin = Math.max(0, Math.min(59, parseInt(value, 10) || 0));
+      else if (field === 'valveNum') updated.valveNum = parseInt(value, 10) || 1;
+      else updated[field] = value;
 
-      if ((updated.durationHr || 0) === 0 && (updated.durationMin || 0) === 0) {
-        updated.durationMin = 1;
+      if (field === 'onTime' || field === 'offTime') {
+        const total = calculateDurationBetweenTimes(updated.onTime, updated.offTime);
+        updated.durationHr = Math.floor(total / 60);
+        updated.durationMin = total % 60;
+      } else if (field === 'durationHr' || field === 'durationMin') {
+        let total = updated.durationHr * 60 + updated.durationMin;
+        if (total <= 0) total = 1;
+        updated.durationHr = Math.floor(total / 60);
+        updated.durationMin = total % 60;
+        updated.offTime = computeOffTimeFromStartAndDuration(updated.onTime, updated.durationHr, updated.durationMin);
       }
-
-      updated.offTime = computeOffTimeFromStartAndDuration(updated.onTime, updated.durationHr, updated.durationMin);
       mode.entries[idx] = updated;
-
-      if (field === 'date' || field === 'onTime') {
-        mode.entries = getChronologicalEntries(mode.entries);
-      }
+      if (field === 'date' || field === 'onTime') mode.entries = getChronologicalEntries(mode.entries);
       persistSchedules();
       renderPeriodicEditor();
       updateSettingsDescriptions();
@@ -2578,11 +2621,11 @@
       } else {
         closeActiveValveWithHydraulicSafety(() => {
           systemState.activeValve = null;
+          systemState.transitionValves = null;
           renderActiveValveDisplay();
           updateMotorUI(false);
+          startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
         });
-
-        startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
       }
     }
 

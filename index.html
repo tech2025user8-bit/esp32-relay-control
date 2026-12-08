@@ -1726,6 +1726,7 @@
                             <thead>
                                 <tr>
                                     <th>#</th>
+                                    <th>Motor Addr</th>
                                     <th>Event</th>
                                     <th>Timestamp</th>
                                     <th>Duration</th>
@@ -1734,7 +1735,7 @@
                             </thead>
                             <tbody id="nvsMotorLogTableBody">
                                 <tr>
-                                    <td colspan="5" style="text-align: center; color: #9ca3af;">Waiting for ESP32 Motor NVS logs...</td>
+                                    <td colspan="6" style="text-align: center; color: #9ca3af;">Waiting for ESP32 Motor NVS logs...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1849,6 +1850,12 @@
             motorCommandTopic: "esp32/motor/set",
             motorStatusTopic: "esp32/motor/status",
             motorLogsTopic: "esp32/motor/logs"
+        };
+
+        /* Multi-Motor Ready Addressing (Single Active Motor Configured Now) */
+        const ACTIVE_MOTOR_ADDRESS = "MTR-01";
+        const MOTOR_REGISTRY = {
+            "MTR-01": { address: "MTR-01", label: "Master Irrigation Motor", active: true }
         };
 
         const HYDRAULIC_TRANSITION_MS = 5000;
@@ -2200,9 +2207,9 @@
             }
         }
 
-        function publishMotorCommand(payload) {
+        function publishMotorCommand(payload, motorAddr = ACTIVE_MOTOR_ADDRESS) {
             if (mqttClient && mqttClient.isConnected()) {
-                const msg = new Paho.MQTT.Message(payload);
+                const msg = new Paho.MQTT.Message(`${motorAddr}:${payload}`);
                 msg.destinationName = MQTT_CONFIG.motorCommandTopic;
                 mqttClient.send(msg);
             }
@@ -2243,14 +2250,29 @@
                 try {
                     const parsed = JSON.parse(rawPayload);
                     if (parsed && Array.isArray(parsed.logs)) {
-                        nvsMotorLogs = parsed;
+                        const logAddr = parsed.addr || ACTIVE_MOTOR_ADDRESS;
+                        nvsMotorLogs = {
+                            addr: logAddr,
+                            total_sec: parsed.total_sec || 0,
+                            count: parsed.count || parsed.logs.length,
+                            logs: parsed.logs.map(entry => ({ ...entry, addr: entry.addr || logAddr }))
+                        };
                         renderNvsMotorLogsTable();
                     }
                 } catch (e) { }
                 return;
             }
 
-            const payload = rawPayload.trim().toUpperCase();
+            let payload = rawPayload.trim().toUpperCase();
+            let sourceMotorAddr = ACTIVE_MOTOR_ADDRESS;
+            if (topic === MQTT_CONFIG.motorStatusTopic && payload.startsWith("MTR-")) {
+                const colonIdx = payload.indexOf(":");
+                if (colonIdx !== -1) {
+                    sourceMotorAddr = payload.slice(0, colonIdx);
+                    payload = payload.slice(colonIdx + 1);
+                    if (sourceMotorAddr !== ACTIVE_MOTOR_ADDRESS) return;
+                }
+            }
             const nowObj = new Date();
             const timeNow = nowObj.toLocaleTimeString();
 
@@ -2275,7 +2297,7 @@
                     systemState.motorSessionStartTimestamp = nowObj;
                 }
                 systemState.motorState = "ON";
-                addTimelineEvent(nowObj, "MOTOR", "Motor turned ON");
+                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] Motor turned ON`);
                 updateMotorUI(true);
             } else if (payload === "MOTOR_OFF") {
                 lastCommandSent.motor = "OFF";
@@ -2286,7 +2308,7 @@
                     systemState.motorSessionStartTimestamp = null;
                 }
                 systemState.motorState = "OFF";
-                addTimelineEvent(nowObj, "MOTOR", "Motor turned OFF");
+                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] Motor turned OFF`);
                 updateMotorUI(false);
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
@@ -3273,6 +3295,7 @@
             dailyMotorSeconds[sessionISO] = (dailyMotorSeconds[sessionISO] || 0) + durationSec;
 
             motorLogs.unshift({
+                addr: ACTIVE_MOTOR_ADDRESS,
                 date: systemState.motorSessionStartTimestamp.toLocaleDateString(),
                 startTime: systemState.motorSessionStartTimestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 endTime: endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -3292,13 +3315,14 @@
             if (!tbody) return;
             const list = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #9ca3af;">No NVS motor logs recorded yet.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af;">No NVS motor logs recorded yet.</td></tr>';
                 return;
             }
             tbody.innerHTML = list.map(item => {
+                const motorAddr = item.addr || nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS;
                 const tsText = item.ts && item.ts > 0 ? new Date(item.ts * 1000).toLocaleString() : 'Boot/Pre-NTP';
                 const durText = item.dur > 0 ? formatHMS(item.dur) : '--';
-                return `<tr><td><b>#${item.id}</b></td><td><span class="status-pill ${item.ev === 'ON' ? 'online' : 'offline'}">${item.ev}</span></td><td style="font-family: monospace; font-size: 12px;">${tsText}</td><td>${durText}</td><td style="font-size: 12px;">${item.mode}</td></tr>`;
+                return `<tr><td><b>#${item.id}</b></td><td style="font-family: monospace; font-weight: 700; color: #047857;">${motorAddr}</td><td><span class="status-pill ${item.ev === 'ON' ? 'online' : 'offline'}">${item.ev}</span></td><td style="font-family: monospace; font-size: 12px;">${tsText}</td><td>${durText}</td><td style="font-size: 12px;">${item.mode}</td></tr>`;
             }).join('');
         }
 

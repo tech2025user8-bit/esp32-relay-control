@@ -834,6 +834,22 @@
             display: flex;
             flex-direction: column;
             gap: 8px;
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
+        }
+
+        .periodic-entry-card:active {
+            cursor: grabbing;
+        }
+
+        .periodic-entry-card.dragging {
+            opacity: 0.45;
+            border: 2px dashed var(--accent-green);
+        }
+
+        .periodic-entry-card.disabled-card {
+            opacity: 0.55;
+            background: #f1f5f9;
         }
 
         .periodic-entry-top {
@@ -1245,7 +1261,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <div>
                     <div style="font-size: 18px; font-weight: 700;"><i class="fa-solid fa-bolt"
-                            style="color: #f59e0b;"></i> Master Irrigation Motor</div>
+                            style="color: #f59e0b;"></i> <span id="motorCardTitle">Master Irrigation Motor</span></div>
                     <div style="font-size: 12px; color: var(--text-muted);">👆 Tap card for controls & operation menu
                     </div>
                 </div>
@@ -1338,7 +1354,7 @@
                         <div class="action-icon" style="background: #e0f2fe; color: #0284c7;"><i
                                 class="fa-solid fa-hand"></i></div>
                         <div>
-                            <h3 style="font-size: 15px; font-weight: 700;">Manual Mode</h3>
+                            <h3 style="font-size: 15px; font-weight: 700;" id="actionManualModeTitle">Manual Mode</h3>
                             <p style="font-size: 12px; color: var(--text-muted);">Select specific valve & dynamic
                                 duration</p>
                         </div>
@@ -1395,7 +1411,7 @@
                             <div class="packed-icon-badge" style="background: #10b981;"><i class="fa-solid fa-play"></i>
                             </div>
                             <div class="packed-info">
-                                <h3>Run Cyclic Mode 1</h3>
+                                <h3 id="selectCyclic1Title">Run Cyclic Mode 1</h3>
                                 <p id="cyclic1SummaryText">Loading schedule...</p>
                             </div>
                         </div>
@@ -1407,11 +1423,75 @@
                             <div class="packed-icon-badge" style="background: #0284c7;"><i class="fa-solid fa-play"></i>
                             </div>
                             <div class="packed-info">
-                                <h3>Run Cyclic Mode 2</h3>
+                                <h3 id="selectCyclic2Title">Run Cyclic Mode 2</h3>
                                 <p id="cyclic2SummaryText">Loading schedule...</p>
                             </div>
                         </div>
                         <i class="fa-solid fa-chevron-right" style="color: #94a3b8; font-size: 14px;"></i>
+                    </div>
+                </div>
+
+                <!-- Main Section 3: Frontend Custom Renaming -->
+                <div
+                    style="font-size: 13px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 8px;">
+                    Custom Labels (Frontend Only)</div>
+                <div class="periodic-entry-card" style="cursor: default;">
+                    <span style="font-size: 11px; color: var(--text-muted);">
+                        Rename motor, valves, and modes for display and user logs only. Backend, ESP32/NVS logs, and MQTT topics remain unchanged.
+                    </span>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Motor Label</label>
+                            <input type="text" class="form-control" id="renameMotorInput" maxlength="32">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Manual Mode Label</label>
+                            <input type="text" class="form-control" id="renameManualInput" maxlength="32">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 1 Label</label>
+                            <input type="text" class="form-control" id="renameValve1Input" maxlength="24">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 2 Label</label>
+                            <input type="text" class="form-control" id="renameValve2Input" maxlength="24">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 3 Label</label>
+                            <input type="text" class="form-control" id="renameValve3Input" maxlength="24">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 4 Label</label>
+                            <input type="text" class="form-control" id="renameValve4Input" maxlength="24">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Cyclic Mode 1 Label</label>
+                            <input type="text" class="form-control" id="renameCyclic1Input" maxlength="32">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Cyclic Mode 2 Label</label>
+                            <input type="text" class="form-control" id="renameCyclic2Input" maxlength="32">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Periodic Mode 1 Label</label>
+                            <input type="text" class="form-control" id="renamePeriodic1Input" maxlength="32">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Periodic Mode 2 Label</label>
+                            <input type="text" class="form-control" id="renamePeriodic2Input" maxlength="32">
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="resetCustomLabels()">Reset Defaults</button>
+                        <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="saveCustomLabelsFromUI()">Save Custom Labels</button>
                     </div>
                 </div>
             </div>
@@ -1507,7 +1587,7 @@
                             <div class="packed-icon-badge" style="background: #10b981;"><i
                                     class="fa-solid fa-rotate"></i></div>
                             <div class="packed-info">
-                                <h3>Cyclic Mode 1</h3>
+                                <h3 id="settingsCyclic1Title">Cyclic Mode 1</h3>
                                 <p id="settingsCyclic1Desc">Configure duration-based valve & OFF TIME sequence</p>
                             </div>
                         </div>
@@ -1519,7 +1599,7 @@
                             <div class="packed-icon-badge" style="background: #0284c7;"><i
                                     class="fa-solid fa-rotate"></i></div>
                             <div class="packed-info">
-                                <h3>Cyclic Mode 2</h3>
+                                <h3 id="settingsCyclic2Title">Cyclic Mode 2</h3>
                                 <p id="settingsCyclic2Desc">Configure secondary duration-based cyclic schedule</p>
                             </div>
                         </div>
@@ -1537,7 +1617,7 @@
                             <div class="packed-icon-badge" style="background: #4338ca;"><i
                                     class="fa-regular fa-clock"></i></div>
                             <div class="packed-info">
-                                <h3>Periodic Mode 1</h3>
+                                <h3 id="settingsPeriodic1Title">Periodic Mode 1</h3>
                                 <p id="settingsPeriodic1Desc">Configure clock-based ON/OFF valve schedules</p>
                             </div>
                         </div>
@@ -1549,11 +1629,75 @@
                             <div class="packed-icon-badge" style="background: #7c3aed;"><i
                                     class="fa-regular fa-clock"></i></div>
                             <div class="packed-info">
-                                <h3>Periodic Mode 2</h3>
+                                <h3 id="settingsPeriodic2Title">Periodic Mode 2</h3>
                                 <p id="settingsPeriodic2Desc">Configure independent clock-based valve schedules</p>
                             </div>
                         </div>
                         <i class="fa-solid fa-chevron-right" style="color: #94a3b8; font-size: 14px;"></i>
+                    </div>
+                </div>
+
+                <!-- Main Section 3: Frontend Custom Renaming -->
+                <div
+                    style="font-size: 13px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 8px;">
+                    Custom Labels (Frontend Only)</div>
+                <div class="periodic-entry-card" style="cursor: default;">
+                    <span style="font-size: 11px; color: var(--text-muted);">
+                        Rename motor, valves, and modes for display and user logs only. Backend, ESP32/NVS logs, and MQTT topics remain unchanged.
+                    </span>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Motor Label</label>
+                            <input type="text" class="form-control" id="renameMotorInput" maxlength="32">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Manual Mode Label</label>
+                            <input type="text" class="form-control" id="renameManualInput" maxlength="32">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 1 Label</label>
+                            <input type="text" class="form-control" id="renameValve1Input" maxlength="24">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 2 Label</label>
+                            <input type="text" class="form-control" id="renameValve2Input" maxlength="24">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 3 Label</label>
+                            <input type="text" class="form-control" id="renameValve3Input" maxlength="24">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 4 Label</label>
+                            <input type="text" class="form-control" id="renameValve4Input" maxlength="24">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Cyclic Mode 1 Label</label>
+                            <input type="text" class="form-control" id="renameCyclic1Input" maxlength="32">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Cyclic Mode 2 Label</label>
+                            <input type="text" class="form-control" id="renameCyclic2Input" maxlength="32">
+                        </div>
+                    </div>
+                    <div class="periodic-entry-times">
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Periodic Mode 1 Label</label>
+                            <input type="text" class="form-control" id="renamePeriodic1Input" maxlength="32">
+                        </div>
+                        <div>
+                            <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Periodic Mode 2 Label</label>
+                            <input type="text" class="form-control" id="renamePeriodic2Input" maxlength="32">
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="resetCustomLabels()">Reset Defaults</button>
+                        <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="saveCustomLabelsFromUI()">Save Custom Labels</button>
                     </div>
                 </div>
             </div>
@@ -1640,11 +1784,20 @@
                 </div>
 
                 <span style="font-size: 11px; color: var(--text-muted);">
-                    <i class="fa-regular fa-clock"></i> Select date, ON time, and duration (e.g., 30 min) — OFF time is
-                    set automatically. Supports overnight rollovers.
+                    <i class="fa-solid fa-arrows-up-down"></i> Drag cards to reorder (auto-chains start/end times by duration). Drag into bottom red box to delete.
                 </span>
 
+                <div id="periodicRepeatConfigBox" class="periodic-entry-card" style="cursor: default; background: #eef2ff; border-color: #c7d2fe;"></div>
+
                 <div id="periodicScheduleEntriesList" style="display: flex; flex-direction: column; gap: 10px;"></div>
+
+                <div class="delete-drop-zone" id="periodicDeleteDropZone"
+                    ondragover="handlePeriodicDeleteDragOver(event)"
+                    ondragleave="handlePeriodicDeleteDragLeave(event)"
+                    ondrop="handlePeriodicDeleteDrop(event)">
+                    <i class="fa-solid fa-trash-can" style="font-size: 16px;"></i>
+                    <span>🗑 Drag here to delete schedule entry</span>
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="closeModal('periodicEditorModal')">Back</button>
@@ -1748,10 +1901,10 @@
                             <thead>
                                 <tr>
                                     <th>Date</th>
-                                    <th>Valve 1</th>
-                                    <th>Valve 2</th>
-                                    <th>Valve 3</th>
-                                    <th>Valve 4</th>
+                                    <th id="valveLogCol1">Valve 1</th>
+                                    <th id="valveLogCol2">Valve 2</th>
+                                    <th id="valveLogCol3">Valve 3</th>
+                                    <th id="valveLogCol4">Valve 4</th>
                                     <th>Day Total</th>
                                 </tr>
                             </thead>
@@ -1800,28 +1953,28 @@
                         </thead>
                         <tbody>
                             <tr>
-                                <td>Valve 1</td>
+                                <td id="modalVName1">Valve 1</td>
                                 <td><span class="status-pill offline" id="modalVBadge1">CLOSED</span></td>
                                 <td id="modalVLast1" style="font-family: monospace; font-size: 12px; color: #047857;">
                                     Never</td>
                                 <td id="modalVLog1">Offline / Standby</td>
                             </tr>
                             <tr>
-                                <td>Valve 2</td>
+                                <td id="modalVName2">Valve 2</td>
                                 <td><span class="status-pill offline" id="modalVBadge2">CLOSED</span></td>
                                 <td id="modalVLast2" style="font-family: monospace; font-size: 12px; color: #047857;">
                                     Never</td>
                                 <td id="modalVLog2">Offline / Standby</td>
                             </tr>
                             <tr>
-                                <td>Valve 3</td>
+                                <td id="modalVName3">Valve 3</td>
                                 <td><span class="status-pill offline" id="modalVBadge3">CLOSED</span></td>
                                 <td id="modalVLast3" style="font-family: monospace; font-size: 12px; color: #047857;">
                                     Never</td>
                                 <td id="modalVLog3">Offline / Standby</td>
                             </tr>
                             <tr>
-                                <td>Valve 4</td>
+                                <td id="modalVName4">Valve 4</td>
                                 <td><span class="status-pill offline" id="modalVBadge4">CLOSED</span></td>
                                 <td id="modalVLast4" style="font-family: monospace; font-size: 12px; color: #047857;">
                                     Never</td>
@@ -1862,6 +2015,121 @@
         const STORAGE_KEY_CYCLIC = "spd_farm_cyclic_modes_v1";
         const STORAGE_KEY_PERIODIC = "spd_farm_periodic_modes_v2";
         const STORAGE_KEY_EXEC_GUARD = "spd_farm_periodic_exec_guard_v2";
+        const STORAGE_KEY_CUSTOM_NAMES = "spd_farm_custom_names_v1";
+
+        const DEFAULT_CUSTOM_NAMES = {
+            motor: "Master Irrigation Motor",
+            valves: { 1: "Valve 1", 2: "Valve 2", 3: "Valve 3", 4: "Valve 4" },
+            modes: {
+                manual: "Manual Mode",
+                cyclic1: "Cyclic Mode 1",
+                cyclic2: "Cyclic Mode 2",
+                periodic1: "Periodic Mode 1",
+                periodic2: "Periodic Mode 2"
+            }
+        };
+
+        let customNames = JSON.parse(JSON.stringify(DEFAULT_CUSTOM_NAMES));
+
+        function getMotorLabel() {
+            return (customNames.motor && customNames.motor.trim()) ? customNames.motor.trim() : DEFAULT_CUSTOM_NAMES.motor;
+        }
+        function getValveLabel(vNum) {
+            const v = customNames.valves && customNames.valves[vNum];
+            return (v && v.trim()) ? v.trim() : `Valve ${vNum}`;
+        }
+        function getModeLabel(key) {
+            const m = customNames.modes && customNames.modes[key];
+            return (m && m.trim()) ? m.trim() : (DEFAULT_CUSTOM_NAMES.modes[key] || key);
+        }
+
+        function loadCustomNames() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_NAMES);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    customNames = {
+                        motor: parsed.motor || DEFAULT_CUSTOM_NAMES.motor,
+                        valves: { ...DEFAULT_CUSTOM_NAMES.valves, ...(parsed.valves || {}) },
+                        modes: { ...DEFAULT_CUSTOM_NAMES.modes, ...(parsed.modes || {}) }
+                    };
+                }
+            } catch (e) { }
+        }
+
+        function applyCustomLabelsToDOM() {
+            const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.innerText = txt; };
+            setTxt("motorCardTitle", getMotorLabel());
+            setTxt("actionManualModeTitle", getModeLabel("manual"));
+            setTxt("selectCyclic1Title", `Run ${getModeLabel("cyclic1")}`);
+            setTxt("selectCyclic2Title", `Run ${getModeLabel("cyclic2")}`);
+            setTxt("settingsCyclic1Title", getModeLabel("cyclic1"));
+            setTxt("settingsCyclic2Title", getModeLabel("cyclic2"));
+            setTxt("settingsPeriodic1Title", getModeLabel("periodic1"));
+            setTxt("settingsPeriodic2Title", getModeLabel("periodic2"));
+
+            for (let v = 1; v <= 4; v++) {
+                setTxt(`valveLogCol${v}`, getValveLabel(v));
+                setTxt(`modalVName${v}`, getValveLabel(v));
+            }
+            const manualSel = document.getElementById("manualValveSelect");
+            if (manualSel) {
+                Array.from(manualSel.options).forEach(opt => {
+                    const vNum = parseInt(opt.value, 10);
+                    if (vNum >= 1 && vNum <= 4) opt.text = getValveLabel(vNum);
+                });
+            }
+            if (systemState.activeValve) {
+                document.getElementById("fieldValvesLastRunText").innerText = `${getValveLabel(systemState.activeValve)} (${systemState.valves[systemState.activeValve]?.lastRun || ''})`;
+            }
+            renderActiveValveDisplay();
+            updateMotorUI(systemState.motorState === "ON");
+            updateCyclicSummaries();
+            updateSettingsDescriptions();
+        }
+
+        function populateCustomLabelsInputs() {
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+            setVal("renameMotorInput", getMotorLabel());
+            setVal("renameManualInput", getModeLabel("manual"));
+            setVal("renameValve1Input", getValveLabel(1));
+            setVal("renameValve2Input", getValveLabel(2));
+            setVal("renameValve3Input", getValveLabel(3));
+            setVal("renameValve4Input", getValveLabel(4));
+            setVal("renameCyclic1Input", getModeLabel("cyclic1"));
+            setVal("renameCyclic2Input", getModeLabel("cyclic2"));
+            setVal("renamePeriodic1Input", getModeLabel("periodic1"));
+            setVal("renamePeriodic2Input", getModeLabel("periodic2"));
+        }
+
+        function saveCustomLabelsFromUI() {
+            const getVal = (id, fb) => { const el = document.getElementById(id); return (el && el.value.trim()) ? el.value.trim() : fb; };
+            customNames = {
+                motor: getVal("renameMotorInput", DEFAULT_CUSTOM_NAMES.motor),
+                valves: {
+                    1: getVal("renameValve1Input", DEFAULT_CUSTOM_NAMES.valves[1]),
+                    2: getVal("renameValve2Input", DEFAULT_CUSTOM_NAMES.valves[2]),
+                    3: getVal("renameValve3Input", DEFAULT_CUSTOM_NAMES.valves[3]),
+                    4: getVal("renameValve4Input", DEFAULT_CUSTOM_NAMES.valves[4])
+                },
+                modes: {
+                    manual: getVal("renameManualInput", DEFAULT_CUSTOM_NAMES.modes.manual),
+                    cyclic1: getVal("renameCyclic1Input", DEFAULT_CUSTOM_NAMES.modes.cyclic1),
+                    cyclic2: getVal("renameCyclic2Input", DEFAULT_CUSTOM_NAMES.modes.cyclic2),
+                    periodic1: getVal("renamePeriodic1Input", DEFAULT_CUSTOM_NAMES.modes.periodic1),
+                    periodic2: getVal("renamePeriodic2Input", DEFAULT_CUSTOM_NAMES.modes.periodic2)
+                }
+            };
+            try { localStorage.setItem(STORAGE_KEY_CUSTOM_NAMES, JSON.stringify(customNames)); } catch (e) { }
+            applyCustomLabelsToDOM();
+        }
+
+        function resetCustomLabels() {
+            customNames = JSON.parse(JSON.stringify(DEFAULT_CUSTOM_NAMES));
+            try { localStorage.removeItem(STORAGE_KEY_CUSTOM_NAMES); } catch (e) { }
+            populateCustomLabelsInputs();
+            applyCustomLabelsToDOM();
+        }
 
         let mqttClient = null;
 
@@ -1953,11 +2221,22 @@
             return { startTs, endTs, offTime: minutesToHHMM(startMin + durMins), crossesMidnight: (startMin + durMins) >= 1440 };
         }
 
-        /* Periodic Modes Storage (Independent Date + ON Time + Duration -> Auto OFF Time) */
+        /* Periodic Modes Storage (Independent Date + ON Time + Duration -> Auto OFF Time + Repeat Window) */
+        function defaultRepeatConfig() {
+            return {
+                enabled: false,
+                anchorDate: getTodayISO(),
+                anchorTime: "08:00",
+                repeatDays: 7,
+                disableWithinDays: 0
+            };
+        }
+
         let periodicModes = {
             periodic1: {
                 enabled: true,
                 running: false,
+                repeatConfig: defaultRepeatConfig(),
                 entries: [
                     { id: "p1_1", date: getTodayISO(), valveNum: 1, onTime: "12:00", durationHr: 1, durationMin: 0, offTime: "13:00", enabled: true },
                     { id: "p1_2", date: getTodayISO(), valveNum: 2, onTime: "13:00", durationHr: 0, durationMin: 30, offTime: "13:30", enabled: true }
@@ -1966,9 +2245,10 @@
             periodic2: {
                 enabled: true,
                 running: false,
+                repeatConfig: defaultRepeatConfig(),
                 entries: [
                     { id: "p2_1", date: getTodayISO(), valveNum: 3, onTime: "23:00", durationHr: 2, durationMin: 0, offTime: "01:00", enabled: true },
-                    { id: "p2_2", date: getTodayISO(), valveNum: 4, onTime: "06:00", durationHr: 0, durationMin: 45, offTime: "06:45", enabled: true }
+                    { id: "p2_2", date: getTodayISO(), valveNum: 4, onTime: "01:00", durationHr: 0, durationMin: 45, offTime: "01:45", enabled: true }
                 ]
             }
         };
@@ -1993,6 +2273,7 @@
         let periodicSchedulerInterval = null;
         let currentCountdownSec = 0;
         let dragSrcIndex = null;
+        let periodicDragSrcIndex = null;
         let transitionTimerHandle = null;
         let executedEventTokens = new Set();
         let lastCommandSent = { motor: null, valves: { 1: null, 2: null, 3: null, 4: null } };
@@ -2052,6 +2333,7 @@
                         periodicModes.periodic1 = {
                             enabled: parsed.periodic1.enabled !== false,
                             running: false,
+                            repeatConfig: { ...defaultRepeatConfig(), ...(parsed.periodic1.repeatConfig || {}) },
                             entries: Array.isArray(parsed.periodic1.entries) ? parsed.periodic1.entries.map(normalizePeriodicEntry) : []
                         };
                     }
@@ -2059,6 +2341,7 @@
                         periodicModes.periodic2 = {
                             enabled: parsed.periodic2.enabled !== false,
                             running: false,
+                            repeatConfig: { ...defaultRepeatConfig(), ...(parsed.periodic2.repeatConfig || {}) },
                             entries: Array.isArray(parsed.periodic2.entries) ? parsed.periodic2.entries.map(normalizePeriodicEntry) : []
                         };
                     }
@@ -2078,8 +2361,8 @@
             try {
                 localStorage.setItem(STORAGE_KEY_CYCLIC, JSON.stringify(cyclicPacks));
                 localStorage.setItem(STORAGE_KEY_PERIODIC, JSON.stringify({
-                    periodic1: { enabled: periodicModes.periodic1.enabled, running: false, entries: periodicModes.periodic1.entries },
-                    periodic2: { enabled: periodicModes.periodic2.enabled, running: false, entries: periodicModes.periodic2.entries }
+                    periodic1: { enabled: periodicModes.periodic1.enabled, running: false, repeatConfig: periodicModes.periodic1.repeatConfig, entries: periodicModes.periodic1.entries },
+                    periodic2: { enabled: periodicModes.periodic2.enabled, running: false, repeatConfig: periodicModes.periodic2.repeatConfig, entries: periodicModes.periodic2.entries }
                 }));
             } catch (e) { }
         }
@@ -2135,8 +2418,10 @@
         }
 
         window.addEventListener("DOMContentLoaded", () => {
+            loadCustomNames();
             loadPersistedSchedules();
             initClock();
+            applyCustomLabelsToDOM();
             updateCyclicSummaries();
             updateSettingsDescriptions();
             const picker = document.getElementById("logDatePicker");
@@ -2182,7 +2467,7 @@
             const clientId = "SPD_Dash_" + Math.random().toString(16).substr(2, 8);
             mqttClient = new Paho.MQTT.Client(MQTT_CONFIG.host, MQTT_CONFIG.port, MQTT_CONFIG.path, clientId);
 
-            mqttClient.onConnectionLost = () => { updateStatusBadges(false); setTimeout(connectMQTT, 5000); };
+            mqttClient.onConnectionLost = () => { updateStatusBadges(false); setTimeout(connectMQTT, 2000); };
             mqttClient.onMessageArrived = (msg) => { handleIncomingTelemetry(msg.destinationName, msg.payloadString); };
 
             mqttClient.connect({
@@ -2195,7 +2480,7 @@
                     publishCommand("GET_STATUS");
                     publishMotorCommand("GET_STATUS");
                 },
-                onFailure: () => { updateStatusBadges(false); setTimeout(connectMQTT, 5000); }
+                onFailure: () => { updateStatusBadges(false); setTimeout(connectMQTT, 2000); }
             });
         }
 
@@ -2297,7 +2582,7 @@
                     systemState.motorSessionStartTimestamp = nowObj;
                 }
                 systemState.motorState = "ON";
-                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] Motor turned ON`);
+                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned ON`);
                 updateMotorUI(true);
             } else if (payload === "MOTOR_OFF") {
                 lastCommandSent.motor = "OFF";
@@ -2308,13 +2593,14 @@
                     systemState.motorSessionStartTimestamp = null;
                 }
                 systemState.motorState = "OFF";
-                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] Motor turned OFF`);
+                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`);
                 updateMotorUI(false);
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
                 if (match) {
                     const vNum = parseInt(match[1]);
                     const state = match[2];
+                    const vLabel = getValveLabel(vNum);
                     lastCommandSent.valves[vNum] = state;
 
                     if (state === "ON") {
@@ -2322,11 +2608,11 @@
                         systemState.valves[vNum].startTime = nowObj;
                         systemState.activeValve = vNum;
                         systemState.valves[vNum].lastRun = timeNow;
-                        systemState.fieldValvesLastRun = `Valve ${vNum} (${timeNow})`;
+                        systemState.fieldValvesLastRun = `${vLabel} (${timeNow})`;
                         document.getElementById("fieldValvesLastRunText").innerText = systemState.fieldValvesLastRun;
                         document.getElementById(`modalVLast${vNum}`).innerText = timeNow;
                         document.getElementById(`modalVLog${vNum}`).innerText = `Opened at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `Valve ${vNum} OPENED`);
+                        addTimelineEvent(nowObj, "VALVE", `${vLabel} OPENED`);
                     } else {
                         systemState.valves[vNum].state = "CLOSED";
                         if (systemState.valves[vNum].startTime) {
@@ -2336,7 +2622,7 @@
                         }
                         if (systemState.activeValve === vNum) systemState.activeValve = null;
                         document.getElementById(`modalVLog${vNum}`).innerText = `Closed at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `Valve ${vNum} CLOSED`);
+                        addTimelineEvent(nowObj, "VALVE", `${vLabel} CLOSED`);
                     }
                     renderActiveValveDisplay();
                     updateModalValveBadges(vNum);
@@ -2353,7 +2639,7 @@
                 container.innerHTML = `
           <div class="active-valve-container" style="background: #fefce8; border-color: #fef08a;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-weight: 700; font-size: 15px; color: #854d0e;">⚡ Valve ${oldV} & Valve ${newV} ACTIVE (5s Hydraulic Safety Overlap)</span>
+              <span style="font-weight: 700; font-size: 15px; color: #854d0e;">⚡ ${getValveLabel(oldV)} & ${getValveLabel(newV)} ACTIVE (5s Hydraulic Safety Overlap)</span>
               <span class="status-pill connecting">5s OVERLAP</span>
             </div>
           </div>`;
@@ -2365,7 +2651,7 @@
                 container.innerHTML = `
           <div class="active-valve-container">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-weight: 700; font-size: 16px;">Valve ${activeV}</span>
+              <span style="font-weight: 700; font-size: 16px;">${getValveLabel(activeV)}</span>
               <span class="status-pill online">ACTIVE / OPEN</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted);">
@@ -2398,19 +2684,19 @@
             if (isOn) {
                 badge.className = "state-badge on"; badge.innerHTML = '<i class="fa-solid fa-power-off"></i> ON';
                 const modeLabel = systemState.currentMode === 'PERIODIC'
-                    ? `PERIODIC MODE (${systemState.activePeriodicModeKey === 'periodic2' ? 'Periodic Mode 2' : 'Periodic Mode 1'})`
-                    : `CYCLIC MODE (${activePackKey === 'cyclic2' ? 'Cyclic Mode 2' : 'Cyclic Mode 1'})`;
-                bannerText.innerHTML = `Motor Running in <b>${systemState.currentMode || 'MANUAL'}</b> • ${modeLabel}`;
+                    ? `${getModeLabel(systemState.activePeriodicModeKey === 'periodic2' ? 'periodic2' : 'periodic1')}`
+                    : (systemState.currentMode === 'MANUAL' ? getModeLabel('manual') : `${getModeLabel(activePackKey === 'cyclic2' ? 'cyclic2' : 'cyclic1')}`);
+                bannerText.innerHTML = `${getMotorLabel()} Running • <b>${modeLabel}</b>`;
             } else {
                 badge.className = "state-badge off"; badge.innerHTML = '<i class="fa-solid fa-power-off"></i> OFF';
                 if (systemState.currentMode === "CYCLIC") {
-                    bannerText.innerHTML = `Cyclic Loop Running (<b>OFF TIME Rest</b>)`;
+                    bannerText.innerHTML = `${getModeLabel(activePackKey)} Running (<b>OFF TIME Rest</b>)`;
                 } else if (systemState.currentMode === "PERIODIC") {
-                    bannerText.innerHTML = `Periodic Mode Active • Waiting for Scheduled Valve Window`;
+                    bannerText.innerHTML = `${getModeLabel(systemState.activePeriodicModeKey || 'periodic1')} Active • Waiting for Scheduled Window`;
                 } else {
                     document.getElementById("motorRemainingTime").innerText = "00:00";
                     document.getElementById("motorActiveValveText").innerText = "No Active Valve";
-                    bannerText.innerText = "Motor Standby • Select Manual, Cyclic, or Periodic Mode";
+                    bannerText.innerText = `${getMotorLabel()} Standby • Select ${getModeLabel('manual')}, Cyclic, or Periodic`;
                     document.getElementById("nextValveSectionCard").style.display = "none";
                     systemState.currentMode = null;
                     clearInterval(mainCountdownInterval);
@@ -2554,7 +2840,7 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
-            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `${activePackKey === 'cyclic1' ? 'Cyclic Mode 1' : 'Cyclic Mode 2'} started`);
+            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `${getModeLabel(activePackKey)} started`);
 
             executePeriodicSequenceStep(selectedStartStepIndex);
         }
@@ -2622,10 +2908,10 @@
               <div style="display: flex; flex-direction: column; gap: 4px;">
                 <label style="font-size: 12px; font-weight: 600;">Select Target Valve:</label>
                 <select class="form-control" onchange="cyclicPacks['${activePackKey}'][${idx}].valveNum = parseInt(this.value)">
-                  <option value="1" ${item.valveNum === 1 ? 'selected' : ''}>Valve 1</option>
-                  <option value="2" ${item.valveNum === 2 ? 'selected' : ''}>Valve 2</option>
-                  <option value="3" ${item.valveNum === 3 ? 'selected' : ''}>Valve 3</option>
-                  <option value="4" ${item.valveNum === 4 ? 'selected' : ''}>Valve 4</option>
+                  <option value="1" ${item.valveNum === 1 ? 'selected' : ''}>${getValveLabel(1)}</option>
+                  <option value="2" ${item.valveNum === 2 ? 'selected' : ''}>${getValveLabel(2)}</option>
+                  <option value="3" ${item.valveNum === 3 ? 'selected' : ''}>${getValveLabel(3)}</option>
+                  <option value="4" ${item.valveNum === 4 ? 'selected' : ''}>${getValveLabel(4)}</option>
                 </select>
               </div>
             ` : ''}
@@ -2726,7 +3012,7 @@
             updateSettingsDescriptions();
         }
 
-        /* ==================== PERIODIC MODE (DATE + ON TIME + DURATION -> AUTO OFF TIME) ==================== */
+        /* ==================== PERIODIC MODE (CHAINED TIMING + DRAG-DROP + REPEAT WINDOW) ==================== */
         function getChronologicalEntries(entries) {
             return (entries || []).slice().sort((a, b) => {
                 const wa = getEntryWindowTimestamps(a);
@@ -2735,17 +3021,76 @@
             });
         }
 
+        function parseDateAndTimeToMs(dateStr, timeStr) {
+            const dParts = (dateStr || getTodayISO()).split("-");
+            const y = parseInt(dParts[0], 10) || new Date().getFullYear();
+            const m = (parseInt(dParts[1], 10) || 1) - 1;
+            const d = parseInt(dParts[2], 10) || 1;
+            const mins = parseHHMMToMinutes(timeStr || "08:00");
+            return new Date(y, m, d, Math.floor(mins / 60), mins % 60, 0, 0).getTime();
+        }
+
+        function getRepeatWindowState(mode, nowMs = Date.now()) {
+            const rc = mode.repeatConfig || defaultRepeatConfig();
+            if (!rc.enabled) {
+                return { enabled: false, active: true, inDisableWindow: false, label: "Repeat Window Off (Single-Date Schedule)" };
+            }
+            const anchorTs = parseDateAndTimeToMs(rc.anchorDate, rc.anchorTime);
+            const disableDays = Math.max(0, parseInt(rc.disableWithinDays, 10) || 0);
+            const repeatDays = Math.max(1, parseInt(rc.repeatDays, 10) || 1);
+            const disableEndTs = anchorTs + (disableDays * 86400000);
+            const repeatEndTs = anchorTs + ((disableDays + repeatDays) * 86400000);
+
+            if (nowMs < anchorTs) {
+                return { enabled: true, active: false, inDisableWindow: false, label: `Starts ${rc.anchorDate} ${rc.anchorTime}` };
+            }
+            if (disableDays > 0 && nowMs < disableEndTs) {
+                const untilDt = new Date(disableEndTs);
+                return { enabled: true, active: false, inDisableWindow: true, label: `DISABLED (${disableDays}d window) until ${getTodayISO(untilDt)} ${untilDt.toTimeString().slice(0, 5)}` };
+            }
+            if (nowMs < repeatEndTs) {
+                const dayNum = Math.floor((nowMs - disableEndTs) / 86400000) + 1;
+                return { enabled: true, active: true, inDisableWindow: false, label: `ACTIVE REPEAT: Day ${dayNum} of ${repeatDays}` };
+            }
+            return { enabled: true, active: false, inDisableWindow: false, label: `COMPLETED (${repeatDays}d repeat finished)` };
+        }
+
+        function recalculatePeriodicChain(modeKey, startFromIdx = 0) {
+            const mode = periodicModes[modeKey];
+            if (!mode || !Array.isArray(mode.entries) || mode.entries.length === 0) return;
+
+            for (let i = Math.max(0, startFromIdx); i < mode.entries.length; i++) {
+                const entry = normalizePeriodicEntry(mode.entries[i]);
+                if (i > 0) {
+                    const prev = mode.entries[i - 1];
+                    const prevWin = getEntryWindowTimestamps(prev);
+                    entry.date = prevWin.crossesMidnight ? addDaysToISO(prev.date, 1) : prev.date;
+                    entry.onTime = prevWin.offTime;
+                }
+                entry.offTime = computeOffTimeFromStartAndDuration(entry.onTime, entry.durationHr, entry.durationMin);
+                mode.entries[i] = entry;
+            }
+        }
+
         function getPeriodicEntryStatus(modeKey, entry, nowMs = Date.now()) {
             const mode = periodicModes[modeKey];
             if (!mode.enabled || entry.enabled === false) {
                 return { code: "disabled", label: "DISABLED" };
             }
+            const rw = getRepeatWindowState(mode, nowMs);
+            if (rw.enabled && rw.inDisableWindow) {
+                return { code: "disabled", label: "SKIPPED (X DAYS)" };
+            }
+            if (rw.enabled && !rw.active) {
+                return { code: "scheduled", label: "WAITING WINDOW" };
+            }
 
-            const { startTs, endTs } = getEntryWindowTimestamps(entry);
+            const evalEntry = (rw.enabled && rw.active) ? { ...entry, date: getTodayISO(new Date(nowMs)) } : entry;
+            const { startTs, endTs } = getEntryWindowTimestamps(evalEntry);
             if (nowMs >= startTs && nowMs < endTs) {
                 return mode.running ? { code: "active", label: "ACTIVE" } : { code: "scheduled", label: "SCHEDULED" };
             }
-            if (nowMs >= endTs) {
+            if (!rw.enabled && nowMs >= endTs) {
                 return { code: "completed", label: "COMPLETED" };
             }
             return { code: "scheduled", label: "SCHEDULED" };
@@ -2753,10 +3098,68 @@
 
         function openPeriodicEditor(modeKey) {
             activePeriodicKey = modeKey;
-            document.getElementById("periodicEditorTitle").innerText = modeKey === 'periodic1' ? "Configure Periodic Mode 1" : "Configure Periodic Mode 2";
+            document.getElementById("periodicEditorTitle").innerText = `Configure ${getModeLabel(modeKey)}`;
             closeModal('settingsModal');
             renderPeriodicEditor();
             openModal('periodicEditorModal');
+        }
+
+        function updatePeriodicRepeatField(field, value) {
+            const mode = periodicModes[activePeriodicKey];
+            if (!mode.repeatConfig) mode.repeatConfig = defaultRepeatConfig();
+            if (field === 'enabled') mode.repeatConfig.enabled = !!value;
+            else if (field === 'repeatDays') mode.repeatConfig.repeatDays = Math.max(1, Math.min(365, parseInt(value, 10) || 1));
+            else if (field === 'disableWithinDays') mode.repeatConfig.disableWithinDays = Math.max(0, Math.min(365, parseInt(value, 10) || 0));
+            else mode.repeatConfig[field] = value;
+
+            persistSchedules();
+            renderPeriodicEditor();
+            updateSettingsDescriptions();
+        }
+
+        function renderPeriodicRepeatBox() {
+            const mode = periodicModes[activePeriodicKey];
+            if (!mode.repeatConfig) mode.repeatConfig = defaultRepeatConfig();
+            const rc = mode.repeatConfig;
+            const rw = getRepeatWindowState(mode, Date.now());
+            const box = document.getElementById("periodicRepeatConfigBox");
+            if (!box) return;
+
+            box.innerHTML = `
+              <div class="periodic-entry-top">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <i class="fa-solid fa-calendar-days" style="color: #4338ca;"></i>
+                  <span style="font-weight: 700; font-size: 13px; color: #312e81;">Repeat & Disable Window (X Days)</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" ${rc.enabled ? 'checked' : ''} onchange="updatePeriodicRepeatField('enabled', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="periodic-entry-times">
+                <div>
+                  <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Calendar Date</label>
+                  <input type="date" class="form-control" value="${rc.anchorDate}" onchange="updatePeriodicRepeatField('anchorDate', this.value)">
+                </div>
+                <div>
+                  <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Time</label>
+                  <input type="time" class="form-control" value="${rc.anchorTime}" onchange="updatePeriodicRepeatField('anchorTime', this.value)">
+                </div>
+              </div>
+              <div class="periodic-entry-times">
+                <div>
+                  <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">Repeat For (Days)</label>
+                  <input type="number" min="1" max="365" class="form-control" value="${rc.repeatDays}" onchange="updatePeriodicRepeatField('repeatDays', this.value)">
+                </div>
+                <div>
+                  <label style="font-size: 11px; font-weight: 700; color: #dc2626; display: block; margin-bottom: 4px;">Disable Within (X Days)</label>
+                  <input type="number" min="0" max="365" class="form-control" value="${rc.disableWithinDays}" onchange="updatePeriodicRepeatField('disableWithinDays', this.value)">
+                </div>
+              </div>
+              <div class="periodic-off-preview" style="background: ${rw.inDisableWindow ? '#fee2e2' : '#e0e7ff'}; border-color: ${rw.inDisableWindow ? '#fecaca' : '#c7d2fe'}; color: ${rw.inDisableWindow ? '#991b1b' : '#312e81'};">
+                <span><i class="fa-solid fa-circle-info"></i> ${rw.label}</span>
+              </div>
+            `;
         }
 
         function renderPeriodicEditor() {
@@ -2776,43 +3179,53 @@
                 startStopBtn.innerHTML = '<i class="fa-solid fa-play"></i> Start Schedule';
             }
 
-            const sorted = getChronologicalEntries(mode.entries);
+            renderPeriodicRepeatBox();
+
+            const list = mode.entries || [];
             const container = document.getElementById("periodicScheduleEntriesList");
 
-            if (sorted.length === 0) {
+            if (list.length === 0) {
                 container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px; font-size: 13px;">No schedule entries configured. Click "+ Add Valve Schedule" to add one.</div>`;
                 return;
             }
 
             const nowMs = Date.now();
-            container.innerHTML = sorted.map((rawEntry) => {
+            container.innerHTML = list.map((rawEntry, idx) => {
                 const entry = normalizePeriodicEntry(rawEntry);
                 const status = getPeriodicEntryStatus(activePeriodicKey, entry, nowMs);
                 const win = getEntryWindowTimestamps(entry);
                 const offDate = win.crossesMidnight ? addDaysToISO(entry.date, 1) : entry.date;
+                const isEnabled = entry.enabled !== false;
 
                 return `
-          <div class="periodic-entry-card">
+          <div class="periodic-entry-card ${!isEnabled ? 'disabled-card' : ''}"
+               draggable="true"
+               data-index="${idx}"
+               ondragstart="handlePeriodicDragStart(event, ${idx})"
+               ondragover="handlePeriodicDragOver(event)"
+               ondrop="handlePeriodicDrop(event, ${idx})"
+               ondragend="handlePeriodicDragEnd(event)">
             <div class="periodic-entry-top">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="drag-handle" title="Drag to reorder">
+                  <i class="fa-solid fa-grip-vertical"></i>
+                </div>
                 <select class="form-control" style="width: auto; padding: 6px 10px; font-weight: 700;" onchange="updatePeriodicEntryField('${entry.id}', 'valveNum', parseInt(this.value, 10))">
-                  <option value="1" ${entry.valveNum === 1 ? 'selected' : ''}>Valve 1</option>
-                  <option value="2" ${entry.valveNum === 2 ? 'selected' : ''}>Valve 2</option>
-                  <option value="3" ${entry.valveNum === 3 ? 'selected' : ''}>Valve 3</option>
-                  <option value="4" ${entry.valveNum === 4 ? 'selected' : ''}>Valve 4</option>
+                  <option value="1" ${entry.valveNum === 1 ? 'selected' : ''}>${getValveLabel(1)}</option>
+                  <option value="2" ${entry.valveNum === 2 ? 'selected' : ''}>${getValveLabel(2)}</option>
+                  <option value="3" ${entry.valveNum === 3 ? 'selected' : ''}>${getValveLabel(3)}</option>
+                  <option value="4" ${entry.valveNum === 4 ? 'selected' : ''}>${getValveLabel(4)}</option>
                 </select>
                 <span class="periodic-status-pill ${status.code}">${status.label}</span>
                 <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;"><i class="fa-regular fa-calendar"></i> ${entry.date}${win.crossesMidnight ? ' → ' + offDate : ''}</span>
               </div>
 
-              <div style="display: flex; align-items: center; gap: 8px;">
+              <div class="toggle-switch-wrapper">
+                <span style="color: ${isEnabled ? '#059669' : '#6b7280'};">${isEnabled ? 'Enabled' : 'Disabled'}</span>
                 <label class="switch">
-                  <input type="checkbox" ${entry.enabled !== false ? 'checked' : ''} onchange="updatePeriodicEntryField('${entry.id}', 'enabled', this.checked)">
+                  <input type="checkbox" ${isEnabled ? 'checked' : ''} onchange="updatePeriodicEntryField('${entry.id}', 'enabled', this.checked)">
                   <span class="slider"></span>
                 </label>
-                <button class="btn btn-danger periodic-delete-button" aria-label="Delete valve schedule" title="Delete schedule" onclick="deletePeriodicEntry('${entry.id}')">
-                  <i class="fa-solid fa-trash"></i>
-                </button>
               </div>
             </div>
 
@@ -2844,21 +3257,104 @@
 
             <div class="periodic-off-preview">
               <span><i class="fa-solid fa-power-off" style="color: #dc2626;"></i> Auto OFF Time: <strong style="font-family: monospace;">${entry.offTime || win.offTime}</strong> (${offDate})</span>
-              <span style="font-family: monospace; font-size: 11px; color: #047857;">Dur: ${entry.durationHr}h ${entry.durationMin}m</span>
+              <span style="font-family: monospace; font-size: 11px; color: #047857;">Seq #${idx + 1} • Dur: ${entry.durationHr}h ${entry.durationMin}m</span>
             </div>
           </div>
         `;
             }).join('');
         }
 
+        function handlePeriodicDragStart(e, index) {
+            periodicDragSrcIndex = index;
+            e.currentTarget.classList.add("dragging");
+            e.dataTransfer.effectAllowed = "move";
+        }
+
+        function handlePeriodicDragOver(e) {
+            if (e.preventDefault) e.preventDefault();
+            const container = document.getElementById("periodicEditorScrollBody");
+            if (container) {
+                const bound = container.getBoundingClientRect();
+                const offset = e.clientY - bound.top;
+                if (offset < 45) container.scrollTop -= 12;
+                else if (bound.bottom - e.clientY < 45) container.scrollTop += 12;
+            }
+            return false;
+        }
+
+        function handlePeriodicDrop(e, targetIndex) {
+            if (e.stopPropagation) e.stopPropagation();
+            const entries = periodicModes[activePeriodicKey].entries;
+
+            if (periodicDragSrcIndex !== null && periodicDragSrcIndex !== targetIndex) {
+                const movedItem = entries.splice(periodicDragSrcIndex, 1)[0];
+                entries.splice(targetIndex, 0, movedItem);
+
+                /* If moved into first position (or first position changed), default start to 1 hour from now */
+                if (targetIndex === 0 || periodicDragSrcIndex === 0) {
+                    const oneHourLater = new Date(Date.now() + 3600000);
+                    entries[0].date = getTodayISO(oneHourLater);
+                    entries[0].onTime = oneHourLater.toTimeString().slice(0, 5);
+                }
+
+                /* Duration has higher priority: recalculate start & end times across sequence */
+                recalculatePeriodicChain(activePeriodicKey, 0);
+                persistSchedules();
+                renderPeriodicEditor();
+                updateSettingsDescriptions();
+            }
+            return false;
+        }
+
+        function handlePeriodicDragEnd(e) {
+            e.currentTarget.classList.remove("dragging");
+            periodicDragSrcIndex = null;
+        }
+
+        function handlePeriodicDeleteDragOver(e) {
+            if (e.preventDefault) e.preventDefault();
+            document.getElementById("periodicDeleteDropZone").classList.add("drag-over");
+            return false;
+        }
+
+        function handlePeriodicDeleteDragLeave(e) {
+            document.getElementById("periodicDeleteDropZone").classList.remove("drag-over");
+        }
+
+        function handlePeriodicDeleteDrop(e) {
+            if (e.stopPropagation) e.stopPropagation();
+            document.getElementById("periodicDeleteDropZone").classList.remove("drag-over");
+
+            if (periodicDragSrcIndex !== null) {
+                const entries = periodicModes[activePeriodicKey].entries;
+                const entry = entries[periodicDragSrcIndex];
+                if (entry && confirm(`Delete ${getValveLabel(entry.valveNum)} from ${getModeLabel(activePeriodicKey)}?`)) {
+                    entries.splice(periodicDragSrcIndex, 1);
+                    recalculatePeriodicChain(activePeriodicKey, 0);
+                    persistSchedules();
+                    renderPeriodicEditor();
+                    updateSettingsDescriptions();
+                }
+            }
+            periodicDragSrcIndex = null;
+            return false;
+        }
+
         function addPeriodicScheduleEntry() {
             const mode = periodicModes[activePeriodicKey];
-            const onTime = "08:00";
+            let date = getTodayISO();
+            let onTime = "08:00";
+            if (mode.entries.length > 0) {
+                const last = mode.entries[mode.entries.length - 1];
+                const lastWin = getEntryWindowTimestamps(last);
+                date = lastWin.crossesMidnight ? addDaysToISO(last.date, 1) : last.date;
+                onTime = lastWin.offTime;
+            }
             const durationHr = 0;
             const durationMin = 30;
             const newEntry = {
                 id: `${activePeriodicKey}_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
-                date: getTodayISO(),
+                date,
                 valveNum: 1,
                 onTime,
                 durationHr,
@@ -2867,7 +3363,6 @@
                 enabled: true
             };
             mode.entries.push(newEntry);
-            mode.entries = getChronologicalEntries(mode.entries);
             persistSchedules();
             renderPeriodicEditor();
             updateSettingsDescriptions();
@@ -2878,12 +3373,28 @@
             const idx = mode.entries.findIndex(e => e.id === entryId);
             if (idx === -1) return;
             const updated = { ...mode.entries[idx] };
+
+            if (field === 'valveNum') {
+                updated.valveNum = parseInt(value, 10) || 1;
+                mode.entries[idx] = updated;
+                persistSchedules();
+                renderPeriodicEditor();
+                return;
+            }
+            if (field === 'enabled') {
+                updated.enabled = !!value;
+                mode.entries[idx] = updated;
+                persistSchedules();
+                renderPeriodicEditor();
+                updateSettingsDescriptions();
+                return;
+            }
+
             if (field === 'durationHr') updated.durationHr = Math.max(0, Math.min(23, parseInt(value, 10) || 0));
             else if (field === 'durationMin') updated.durationMin = Math.max(0, Math.min(59, parseInt(value, 10) || 0));
-            else if (field === 'valveNum') updated.valveNum = parseInt(value, 10) || 1;
             else updated[field] = value;
 
-            if (field === 'onTime' || field === 'offTime') {
+            if (field === 'offTime') {
                 const total = calculateDurationBetweenTimes(updated.onTime, updated.offTime);
                 updated.durationHr = Math.floor(total / 60);
                 updated.durationMin = total % 60;
@@ -2893,19 +3404,22 @@
                 updated.durationHr = Math.floor(total / 60);
                 updated.durationMin = total % 60;
                 updated.offTime = computeOffTimeFromStartAndDuration(updated.onTime, updated.durationHr, updated.durationMin);
+            } else if (field === 'onTime' || field === 'date') {
+                updated.offTime = computeOffTimeFromStartAndDuration(updated.onTime, updated.durationHr, updated.durationMin);
             }
+
             mode.entries[idx] = updated;
-            if (field === 'date' || field === 'onTime') mode.entries = getChronologicalEntries(mode.entries);
+            /* Chain subsequent valve entries' start & end times from this entry's end time */
+            recalculatePeriodicChain(activePeriodicKey, idx + 1);
             persistSchedules();
             renderPeriodicEditor();
             updateSettingsDescriptions();
         }
 
-        function deletePeriodicEntry(entryId) {
-            const mode = periodicModes[activePeriodicKey];
-            mode.entries = mode.entries.filter(e => e.id !== entryId);
+        function savePeriodicEditorSettings() {
+            recalculatePeriodicChain(activePeriodicKey, 0);
             persistSchedules();
-            renderPeriodicEditor();
+            closeModal('periodicEditorModal');
             updateSettingsDescriptions();
         }
 
@@ -2958,7 +3472,7 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
-            addTimelineEvent(nowObj, "MOTOR", `${modeKey === 'periodic1' ? 'Periodic Mode 1' : 'Periodic Mode 2'} started`);
+            addTimelineEvent(nowObj, "MOTOR", `${getModeLabel(modeKey)} started`);
 
             evaluatePeriodicSchedules(true);
             updateMotorUI(systemState.motorState === "ON");
@@ -2971,7 +3485,7 @@
             mode.running = false;
 
             if (wasRunning) {
-                addTimelineEvent(new Date(), "MOTOR", `${modeKey === 'periodic1' ? 'Periodic Mode 1' : 'Periodic Mode 2'} stopped`);
+                addTimelineEvent(new Date(), "MOTOR", `${getModeLabel(modeKey)} stopped`);
             }
 
             if (performShutdown && systemState.currentMode === "PERIODIC" && systemState.activePeriodicModeKey === modeKey) {
@@ -2995,17 +3509,17 @@
 
             body.innerHTML = ["periodic1", "periodic2"].map((key) => {
                 const mode = periodicModes[key];
-                const title = key === 'periodic1' ? "Periodic Mode 1" : "Periodic Mode 2";
+                const title = getModeLabel(key);
                 const sorted = getChronologicalEntries(mode.entries);
                 const activeEntry = sorted.find(e => getPeriodicEntryStatus(key, e, nowMs).code === "active");
 
                 return `
-          <div class="periodic-entry-card">
+          <div class="periodic-entry-card" style="cursor: default;">
             <div class="periodic-entry-top">
               <div>
                 <h3 style="font-size: 15px; font-weight: 700;">${title}</h3>
                 <p style="font-size: 12px; color: var(--text-muted);">
-                  ${mode.running ? (activeEntry ? `Running Valve ${activeEntry.valveNum} (${activeEntry.date} ${activeEntry.onTime}–${activeEntry.offTime})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled')}
+                  ${mode.running ? (activeEntry ? `Running ${getValveLabel(activeEntry.valveNum)} (${activeEntry.date} ${activeEntry.onTime}–${activeEntry.offTime})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled')}
                 </p>
               </div>
               <div style="display: flex; gap: 8px;">
@@ -3026,24 +3540,41 @@
         function evaluatePeriodicSchedules(forceSync = false) {
             const nowObj = new Date();
             const nowMs = nowObj.getTime();
+            const todayISO = getTodayISO(nowObj);
 
             for (const modeKey of ["periodic1", "periodic2"]) {
                 const mode = periodicModes[modeKey];
                 if (!mode.running || !mode.enabled) continue;
 
-                const sorted = getChronologicalEntries(mode.entries);
+                const rw = getRepeatWindowState(mode, nowMs);
+                if (rw.enabled && !rw.active) {
+                    /* Inside X-day disable window or outside repeat window: ensure valves/motor are off */
+                    if (systemState.currentMode === "PERIODIC" && systemState.activePeriodicModeKey === modeKey) {
+                        const anyValveOn = [1, 2, 3, 4].some(v => systemState.valves[v].state === "OPEN" || lastCommandSent.valves[v] === "ON");
+                        if (anyValveOn && !systemState.transitionValves) {
+                            closeActiveValveWithHydraulicSafety(() => { updateMotorUI(false); });
+                        } else if (!anyValveOn && systemState.motorState === "ON") {
+                            sendMotorCommandDedup("OFF");
+                            updateMotorUI(false);
+                        }
+                    }
+                    continue;
+                }
+
+                const list = mode.entries || [];
                 const activeEntries = [];
 
-                for (const rawEntry of sorted) {
+                for (const rawEntry of list) {
                     const entry = normalizePeriodicEntry(rawEntry);
                     if (entry.enabled === false) continue;
 
-                    const { startTs, endTs } = getEntryWindowTimestamps(entry);
+                    const evalEntry = (rw.enabled && rw.active) ? { ...entry, date: todayISO } : entry;
+                    const { startTs, endTs } = getEntryWindowTimestamps(evalEntry);
                     const onToken = `${modeKey}:${entry.id}:${startTs}:ON`;
                     const offToken = `${modeKey}:${entry.id}:${endTs}:OFF`;
 
                     if (nowMs >= startTs && nowMs < endTs) {
-                        activeEntries.push(entry);
+                        activeEntries.push(evalEntry);
                         if (!executedEventTokens.has(onToken) || forceSync) {
                             executedEventTokens.add(onToken);
                             persistExecutedTokens();
@@ -3196,7 +3727,7 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
-            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `Manual Mode started (Valve ${vNum})`);
+            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `${getModeLabel('manual')} started (${getValveLabel(vNum)})`);
 
             sendMotorCommandDedup("ON", totalSec);
             switchActiveValveInterlocked(vNum, () => {
@@ -3222,7 +3753,7 @@
             const nextCard = document.getElementById("nextValveSectionCard");
 
             nextCard.style.display = "flex";
-            document.getElementById("nextValveName").innerText = nextItem.type === 'VALVE' ? `Valve ${nextItem.valveNum}` : `OFF TIME Rest`;
+            document.getElementById("nextValveName").innerText = nextItem.type === 'VALVE' ? getValveLabel(nextItem.valveNum) : `OFF TIME Rest`;
 
             if (currentItem.type === 'VALVE') {
                 sendMotorCommandDedup("ON", durationSec);
@@ -3249,7 +3780,7 @@
                 const s = (currentCountdownSec % 60).toString().padStart(2, '0');
 
                 document.getElementById("motorRemainingTime").innerText = `${m}:${s}`;
-                document.getElementById("motorActiveValveText").innerText = systemState.activeValve ? `Active: Valve ${systemState.activeValve}` : "Resting (OFF TIME)";
+                document.getElementById("motorActiveValveText").innerText = systemState.activeValve ? `Active: ${getValveLabel(systemState.activeValve)}` : "Resting (OFF TIME)";
                 document.getElementById("nextValveCountdown").innerText = `Starts in ${m}:${s}`;
 
                 const actValText = document.getElementById("activeValveRemainingText");
@@ -3384,7 +3915,10 @@
 
         function openModal(id) {
             if (id === 'periodicSelectModal') updateCyclicSummaries();
-            if (id === 'settingsModal') updateSettingsDescriptions();
+            if (id === 'settingsModal') {
+                updateSettingsDescriptions();
+                populateCustomLabelsInputs();
+            }
             if (id === 'logsModal') {
                 updateMotorDailyDisplays();
                 renderNvsMotorLogsTable();

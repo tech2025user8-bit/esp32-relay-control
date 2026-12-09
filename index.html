@@ -875,6 +875,69 @@
             font-variant-numeric: tabular-nums;
         }
 
+        /* Device Manager Tree View */
+        .device-tree-card {
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .device-tree-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .device-tree-toggle {
+            width: 26px;
+            height: 26px;
+            border-radius: 7px;
+            border: 1px solid var(--border-color);
+            background: #ffffff;
+            color: #047857;
+            font-weight: 800;
+            font-size: 14px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .device-tree-children {
+            margin-left: 16px;
+            padding-left: 12px;
+            border-left: 2px dashed #cbd5e1;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .device-channel-row {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 8px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .double-tap-editable {
+            cursor: pointer;
+            user-select: none;
+            border-bottom: 1px dashed rgba(100, 116, 139, 0.45);
+        }
+
         .periodic-entry-top {
             display: flex;
             justify-content: space-between;
@@ -1387,8 +1450,10 @@
                         <div class="action-icon" style="background: #d1fae5; color: #059669;"><i
                                 class="fa-solid fa-rotate"></i></div>
                         <div>
-                            <h3 style="font-size: 15px; font-weight: 700;" id="actionCyclicModeTitle">Cyclic Mode (Duration Loop)</h3>
-                            <p style="font-size: 12px; color: var(--text-muted);" id="actionCyclicModeDesc">Select Cyclic Mode 1 or 2 & choose
+                            <h3 style="font-size: 15px; font-weight: 700;" id="actionCyclicModeTitle">Cyclic Mode
+                                (Duration Loop)</h3>
+                            <p style="font-size: 12px; color: var(--text-muted);" id="actionCyclicModeDesc">Select
+                                Cyclic Mode 1 or 2 & choose
                                 starting step</p>
                         </div>
                     </div>
@@ -1397,8 +1462,10 @@
                         <div class="action-icon" style="background: #e0e7ff; color: #4338ca;"><i
                                 class="fa-regular fa-clock"></i></div>
                         <div>
-                            <h3 style="font-size: 15px; font-weight: 700;" id="actionPeriodicModeTitle">Periodic Mode (Clock Schedule)</h3>
-                            <p style="font-size: 12px; color: var(--text-muted);" id="actionPeriodicModeDesc">Start, stop, or monitor Periodic Mode
+                            <h3 style="font-size: 15px; font-weight: 700;" id="actionPeriodicModeTitle">Periodic Mode
+                                (Clock Schedule)</h3>
+                            <p style="font-size: 12px; color: var(--text-muted);" id="actionPeriodicModeDesc">Start,
+                                stop, or monitor Periodic Mode
                                 1 & 2 clock schedules</p>
                         </div>
                     </div>
@@ -1497,10 +1564,16 @@
     <div class="modal-overlay" id="manualModeModal">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 id="manualModeModalTitle">Manual Mode Setup</h2>
+                <h2 id="manualModeModalTitle" class="double-tap-editable" title="Double-tap to rename mode" ondblclick="promptRenameMode('manual')" ontouchend="handleModeTitleTouch(event, 'manual')">Manual Mode Setup</h2>
                 <button class="btn-close" onclick="closeModal('manualModeModal')">&times;</button>
             </div>
             <div class="modal-body">
+                <div id="manualMotorSelectWrapper" style="display: none; flex-direction: column; gap: 6px;">
+                    <label style="font-size: 13px; font-weight: 600;">Select Target Motor:</label>
+                    <select class="form-control" id="manualMotorSelect">
+                        <option value="1">Motor 1</option>
+                    </select>
+                </div>
                 <div style="display: flex; flex-direction: column; gap: 6px;">
                     <label style="font-size: 13px; font-weight: 600;">Select Active Valve:</label>
                     <select class="form-control" id="manualValveSelect">
@@ -1596,17 +1669,18 @@
                     </div>
                 </div>
 
-                <!-- Main Section 3: Custom Labels (Frontend Only) -->
+                <!-- Main Section 3: Device Manager -->
                 <div
                     style="font-size: 13px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px;">
-                    Custom Labels</div>
+                    Device Manager</div>
                 <div class="packed-settings-list">
-                    <div class="packed-setting-card" onclick="openCustomLabelsEditor()">
+                    <div class="packed-setting-card" onclick="openDeviceManager()">
                         <div class="packed-setting-left">
-                            <div class="packed-icon-badge" style="background: #f59e0b;"><i class="fa-solid fa-tag"></i></div>
+                            <div class="packed-icon-badge" style="background: #0f766e;"><i class="fa-solid fa-microchip"></i>
+                            </div>
                             <div class="packed-info">
-                                <h3>Custom Labels (Rename Motor, Valves & Modes)</h3>
-                                <p id="settingsCustomLabelsDesc">Frontend display & user log labels only (MQTT/ESP32 unchanged)</p>
+                                <h3>Device Manager</h3>
+                                <p id="settingsDeviceManagerDesc">Add ESP32 devices, expand channels &amp; sync NVS labels</p>
                             </div>
                         </div>
                         <i class="fa-solid fa-chevron-right" style="color: #94a3b8; font-size: 14px;"></i>
@@ -1619,65 +1693,46 @@
         </div>
     </div>
 
-    <!-- 5B. Custom Labels Editor Modal (Frontend Only) -->
-    <div class="modal-overlay" id="customLabelsModal" style="z-index: 1050;">
+    <!-- 5B. Device Manager Modal (Multi-MCU Ready, Tree View & NVS Sync) -->
+    <div class="modal-overlay" id="deviceManagerModal" style="z-index: 1050;">
         <div class="modal-container">
             <div class="modal-header">
-                <h2><i class="fa-solid fa-tag" style="color: #f59e0b;"></i> Custom Labels</h2>
-                <button class="btn-close" onclick="closeCustomLabelsEditor()">&times;</button>
+                <h2><i class="fa-solid fa-microchip" style="color: #0f766e;"></i> Device Manager</h2>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="toggleAddDevicePanel()">
+                        <i class="fa-solid fa-plus"></i> Add Device
+                    </button>
+                    <button class="btn-close" onclick="closeDeviceManager()">&times;</button>
+                </div>
             </div>
             <div class="modal-body">
+                <!-- Collapsible Add Device Flow (Search + Dropdown) -->
+                <div id="addDevicePanel" class="periodic-entry-card" style="display: none; cursor: default; background: #ecfdf5; border-color: #a7f3d0;">
+                    <div style="font-size: 13px; font-weight: 700; color: #065f46;">Add Microcontroller Device</div>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" class="form-control" id="deviceSearchInput" placeholder="Search address, MCU (ESP32), or role..." oninput="filterAvailableDevicesDropdown()">
+                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;" onclick="discoverDevicesOverMQTT()">
+                            <i class="fa-solid fa-magnifying-glass"></i> Scan
+                        </button>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px;">
+                        <label style="font-size: 11px; font-weight: 700; color: #065f46;">Select Device:</label>
+                        <select class="form-control" id="addDeviceSelect"></select>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="toggleAddDevicePanel(false)">Cancel</button>
+                        <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="addSelectedDevice()">Add Selected Device</button>
+                    </div>
+                </div>
+
                 <span style="font-size: 11px; color: var(--text-muted);">
-                    Rename motor, valves, and modes for display and user logs only. Backend, ESP32/NVS logs, and MQTT topics remain unchanged.
+                    <i class="fa-solid fa-circle-info"></i> Click <strong>(+)</strong> to expand motors/valves. <strong>Double-tap</strong> any device or channel to rename and sync to ESP32 NVS.
                 </span>
-                <div class="periodic-entry-times">
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Motor Label</label>
-                        <input type="text" class="form-control" id="renameMotorInput" maxlength="32">
-                    </div>
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Manual Mode Label</label>
-                        <input type="text" class="form-control" id="renameManualInput" maxlength="32">
-                    </div>
-                </div>
-                <div class="periodic-entry-times">
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 1 Label</label>
-                        <input type="text" class="form-control" id="renameValve1Input" maxlength="24">
-                    </div>
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 2 Label</label>
-                        <input type="text" class="form-control" id="renameValve2Input" maxlength="24">
-                    </div>
-                </div>
-                <div class="periodic-entry-times">
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 3 Label</label>
-                        <input type="text" class="form-control" id="renameValve3Input" maxlength="24">
-                    </div>
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Valve 4 Label</label>
-                        <input type="text" class="form-control" id="renameValve4Input" maxlength="24">
-                    </div>
-                </div>
-                <div class="periodic-entry-times">
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Periodic Mode 1 Label</label>
-                        <input type="text" class="form-control" id="renamePeriodic1Input" maxlength="32">
-                    </div>
-                    <div>
-                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Periodic Mode 2 Label</label>
-                        <input type="text" class="form-control" id="renamePeriodic2Input" maxlength="32">
-                    </div>
-                </div>
-                <div id="customLabelsSavedBanner" class="mode-banner" style="display: none; background: #d1fae5; border-color: #6ee7b7; color: #065f46; font-size: 12px; font-weight: 700;">
-                    ✓ Custom labels saved and applied across dashboard!
-                </div>
+
+                <div id="deviceTreeContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-secondary" onclick="resetCustomLabels()">Reset Defaults</button>
-                <button class="btn btn-secondary" onclick="closeCustomLabelsEditor()">Back</button>
-                <button class="btn btn-primary" onclick="saveCustomLabelsFromUI()">Save Custom Labels</button>
+                <button class="btn btn-secondary" onclick="closeDeviceManager()">Back</button>
             </div>
         </div>
     </div>
@@ -1686,7 +1741,7 @@
     <div class="modal-overlay" id="cyclicEditorModal" style="z-index: 1050;">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 id="cyclicEditorTitle">Configure Cyclic Mode</h2>
+                <h2 id="cyclicEditorTitle" class="double-tap-editable" title="Double-tap to rename mode" ondblclick="promptRenameMode(activePackKey)" ontouchend="handleModeTitleTouch(event, activePackKey)">Configure Cyclic Mode</h2>
                 <button class="btn-close" onclick="closeModal('cyclicEditorModal')">&times;</button>
             </div>
             <div class="modal-body" id="modalScrollBody">
@@ -1733,7 +1788,7 @@
     <div class="modal-overlay" id="periodicEditorModal" style="z-index: 1050;">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 id="periodicEditorTitle">Configure Periodic Mode</h2>
+                <h2 id="periodicEditorTitle" class="double-tap-editable" title="Double-tap to rename mode" ondblclick="promptRenameMode(activePeriodicKey)" ontouchend="handleModeTitleTouch(event, activePeriodicKey)">Configure Periodic Mode</h2>
                 <button class="btn-close" onclick="closeModal('periodicEditorModal')">&times;</button>
             </div>
             <div class="modal-body" id="periodicEditorScrollBody">
@@ -1755,7 +1810,8 @@
                             onclick="addPeriodicScheduleEntry('VALVE')">
                             <i class="fa-solid fa-plus"></i> Add Valve
                         </button>
-                        <button class="btn" style="font-size: 12px; padding: 6px 12px; background: #0284c7; color: white;"
+                        <button class="btn"
+                            style="font-size: 12px; padding: 6px 12px; background: #0284c7; color: white;"
                             onclick="addPeriodicScheduleEntry('OFF_TIMER')">
                             <i class="fa-solid fa-plus"></i> Add OFF TIME
                         </button>
@@ -1763,16 +1819,17 @@
                 </div>
 
                 <span style="font-size: 11px; color: var(--text-muted);">
-                    <i class="fa-solid fa-arrows-up-down"></i> Drag cards to reorder (auto-chains start/end times by duration). Drag into bottom red box to delete.
+                    <i class="fa-solid fa-arrows-up-down"></i> Drag cards to reorder (auto-chains start/end times by
+                    duration). Drag into bottom red box to delete.
                 </span>
 
-                <div id="periodicRepeatConfigBox" class="periodic-entry-card" style="cursor: default; background: #eef2ff; border-color: #c7d2fe;"></div>
+                <div id="periodicRepeatConfigBox" class="periodic-entry-card"
+                    style="cursor: default; background: #eef2ff; border-color: #c7d2fe;"></div>
 
                 <div id="periodicScheduleEntriesList" style="display: flex; flex-direction: column; gap: 10px;"></div>
 
                 <div class="delete-drop-zone" id="periodicDeleteDropZone"
-                    ondragover="handlePeriodicDeleteDragOver(event)"
-                    ondragleave="handlePeriodicDeleteDragLeave(event)"
+                    ondragover="handlePeriodicDeleteDragOver(event)" ondragleave="handlePeriodicDeleteDragLeave(event)"
                     ondrop="handlePeriodicDeleteDrop(event)">
                     <i class="fa-solid fa-trash-can" style="font-size: 16px;"></i>
                     <span>🗑 Drag here to delete schedule entry</span>
@@ -1822,6 +1879,9 @@
             <div class="modal-header">
                 <h2>📋 System Activity Logs</h2>
                 <div class="log-header-controls">
+                    <select id="logDeviceFilter" class="log-date-input" onchange="onLogDeviceFilterChange(this.value)" style="max-width: 155px;">
+                        <option value="ALL">All Devices</option>
+                    </select>
                     <label for="logDatePicker" style="font-size: 12px; font-weight: 700; color: var(--text-muted);">
                         <i class="fa-regular fa-calendar"></i> Date:
                     </label>
@@ -1847,8 +1907,10 @@
                             <strong id="logMotorDailyTotalValue">00h 00m 00s</strong>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="font-size: 12px; color: var(--text-muted);">ESP32 NVS Total: <strong id="nvsMotorTotalValue">00h 00m 00s</strong></span>
-                            <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="publishMotorCommand('GET_LOGS')">
+                            <span style="font-size: 12px; color: var(--text-muted);">ESP32 NVS Total: <strong
+                                    id="nvsMotorTotalValue">00h 00m 00s</strong></span>
+                            <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;"
+                                onclick="publishMotorCommand('GET_LOGS')">
                                 <i class="fa-solid fa-rotate"></i> Sync NVS
                             </button>
                         </div>
@@ -1867,7 +1929,8 @@
                             </thead>
                             <tbody id="nvsMotorLogTableBody">
                                 <tr>
-                                    <td colspan="6" style="text-align: center; color: #9ca3af;">Waiting for ESP32 Motor NVS logs...</td>
+                                    <td colspan="6" style="text-align: center; color: #9ca3af;">Waiting for ESP32 Motor
+                                        NVS logs...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1878,7 +1941,7 @@
                     <div class="log-table-wrapper">
                         <table class="data-table">
                             <thead>
-                                <tr>
+                                <tr id="valveMatrixHeaderRow">
                                     <th>Date</th>
                                     <th id="valveLogCol1">Valve 1</th>
                                     <th id="valveLogCol2">Valve 2</th>
@@ -1930,7 +1993,7 @@
                                 <th>Activity Log</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="valveStatusTableBody">
                             <tr>
                                 <td id="modalVName1">Valve 1</td>
                                 <td><span class="status-pill offline" id="modalVBadge1">CLOSED</span></td>
@@ -1981,61 +2044,120 @@
             statusTopic: "esp32/status",
             motorCommandTopic: "esp32/motor/set",
             motorStatusTopic: "esp32/motor/status",
-            motorLogsTopic: "esp32/motor/logs"
+            motorLogsTopic: "esp32/motor/logs",
+            deviceInfoTopic: "esp32/device/info"
         };
 
-        /* Multi-Motor Ready Addressing (Single Active Motor Configured Now) */
+        /* Multi-MCU & Multi-Device Registry */
         const ACTIVE_MOTOR_ADDRESS = "MTR-01";
-        const MOTOR_REGISTRY = {
-            "MTR-01": { address: "MTR-01", label: "Master Irrigation Motor", active: true }
+        const ACTIVE_VALVE_ADDRESS = "VLV-01";
+        const STORAGE_KEY_DEVICES = "spd_farm_devices_v1";
+        const STORAGE_KEY_MODE_NAMES = "spd_farm_mode_names_v1";
+
+        const DEFAULT_MODE_NAMES = {
+            manual: "Manual Mode",
+            cyclic1: "Cyclic Mode 1",
+            cyclic2: "Cyclic Mode 2",
+            periodic1: "Periodic Mode 1",
+            periodic2: "Periodic Mode 2"
         };
 
-        const HYDRAULIC_TRANSITION_MS = 5000;
-        const STORAGE_KEY_CYCLIC = "spd_farm_cyclic_modes_v1";
-        const STORAGE_KEY_PERIODIC = "spd_farm_periodic_modes_v2";
-        const STORAGE_KEY_EXEC_GUARD = "spd_farm_periodic_exec_guard_v2";
-        const STORAGE_KEY_CUSTOM_NAMES = "spd_farm_custom_names_v1";
-
-        const DEFAULT_CUSTOM_NAMES = {
-            motor: "Master Irrigation Motor",
-            valves: { 1: "Valve 1", 2: "Valve 2", 3: "Valve 3", 4: "Valve 4" },
-            modes: {
-                manual: "Manual Mode",
-                cyclic1: "Cyclic Mode 1",
-                cyclic2: "Cyclic Mode 2",
-                periodic1: "Periodic Mode 1",
-                periodic2: "Periodic Mode 2"
+        const BUILTIN_DEVICE_CATALOG = [
+            {
+                addr: "VLV-01",
+                mcu: "ESP32",
+                role: "VALVE",
+                channels: 4,
+                name: "Field Valve Controller",
+                labels: ["Valve 1", "Valve 2", "Valve 3", "Valve 4"]
+            },
+            {
+                addr: "MTR-01",
+                mcu: "ESP32",
+                role: "MOTOR",
+                channels: 1,
+                name: "Master Irrigation Motor",
+                labels: ["Motor 1"]
             }
-        };
+        ];
 
-        let customNames = JSON.parse(JSON.stringify(DEFAULT_CUSTOM_NAMES));
+        let managedDevices = [];
+        let discoveredCatalog = JSON.parse(JSON.stringify(BUILTIN_DEVICE_CATALOG));
+        let deviceTreeExpanded = {};
+        let modeNames = { ...DEFAULT_MODE_NAMES };
+        let selectedLogDeviceFilter = "ALL";
 
-        function getMotorLabel() {
-            return (customNames.motor && customNames.motor.trim()) ? customNames.motor.trim() : DEFAULT_CUSTOM_NAMES.motor;
-        }
-        function getValveLabel(vNum) {
-            const v = customNames.valves && customNames.valves[vNum];
-            return (v && v.trim()) ? v.trim() : `Valve ${vNum}`;
-        }
-        function getModeLabel(key) {
-            if (key === "cyclic1") return "Cyclic Mode 1";
-            if (key === "cyclic2") return "Cyclic Mode 2";
-            const m = customNames.modes && customNames.modes[key];
-            return (m && m.trim()) ? m.trim() : (DEFAULT_CUSTOM_NAMES.modes[key] || key);
+        function ensureDefaultDevices() {
+            if (!Array.isArray(managedDevices) || managedDevices.length === 0) {
+                managedDevices = JSON.parse(JSON.stringify(BUILTIN_DEVICE_CATALOG));
+            }
+            managedDevices.forEach(d => {
+                if (typeof deviceTreeExpanded[d.addr] !== "boolean") {
+                    deviceTreeExpanded[d.addr] = true;
+                }
+            });
         }
 
-        function loadCustomNames() {
+        function loadManagedDevicesAndModes() {
             try {
-                const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_NAMES);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    customNames = {
-                        motor: parsed.motor || DEFAULT_CUSTOM_NAMES.motor,
-                        valves: { ...DEFAULT_CUSTOM_NAMES.valves, ...(parsed.valves || {}) },
-                        modes: { ...DEFAULT_CUSTOM_NAMES.modes, ...(parsed.modes || {}) }
-                    };
+                const rawDev = localStorage.getItem(STORAGE_KEY_DEVICES);
+                if (rawDev) {
+                    const parsed = JSON.parse(rawDev);
+                    if (Array.isArray(parsed) && parsed.length > 0) managedDevices = parsed;
                 }
             } catch (e) { }
+            ensureDefaultDevices();
+
+            try {
+                const rawModes = localStorage.getItem(STORAGE_KEY_MODE_NAMES);
+                if (rawModes) {
+                    modeNames = { ...DEFAULT_MODE_NAMES, ...JSON.parse(rawModes) };
+                }
+            } catch (e) { }
+        }
+
+        function persistManagedDevices() {
+            try { localStorage.setItem(STORAGE_KEY_DEVICES, JSON.stringify(managedDevices)); } catch (e) { }
+        }
+
+        function persistModeNames() {
+            try { localStorage.setItem(STORAGE_KEY_MODE_NAMES, JSON.stringify(modeNames)); } catch (e) { }
+        }
+
+        function getPrimaryDeviceByRole(role) {
+            return managedDevices.find(d => d.role === role) || BUILTIN_DEVICE_CATALOG.find(d => d.role === role);
+        }
+
+        function getActiveValveCount() {
+            const dev = getPrimaryDeviceByRole("VALVE");
+            const ch = dev ? parseInt(dev.channels, 10) : 4;
+            return Math.max(1, Math.min(8, Number.isNaN(ch) ? 4 : ch));
+        }
+
+        function getActiveMotorCount() {
+            const dev = getPrimaryDeviceByRole("MOTOR");
+            const ch = dev ? parseInt(dev.channels, 10) : 1;
+            return Math.max(1, Math.min(4, Number.isNaN(ch) ? 1 : ch));
+        }
+
+        function getMotorLabel(chIdx = 1) {
+            const dev = getPrimaryDeviceByRole("MOTOR");
+            if (dev && chIdx === 1 && dev.name) return dev.name;
+            if (dev && Array.isArray(dev.labels) && dev.labels[chIdx - 1]) return dev.labels[chIdx - 1];
+            return chIdx === 1 ? "Master Irrigation Motor" : `Motor ${chIdx}`;
+        }
+
+        function getValveLabel(vNum) {
+            const dev = getPrimaryDeviceByRole("VALVE");
+            if (dev && Array.isArray(dev.labels) && dev.labels[vNum - 1]) {
+                return dev.labels[vNum - 1];
+            }
+            return `Valve ${vNum}`;
+        }
+
+        function getModeLabel(key) {
+            const m = modeNames && modeNames[key];
+            return (m && m.trim()) ? m.trim() : (DEFAULT_MODE_NAMES[key] || key);
         }
 
         function setTextIfChanged(id, txt) {
@@ -2047,39 +2169,121 @@
             if (el && el.innerHTML !== html) el.innerHTML = html;
         }
 
-        function openCustomLabelsEditor() {
-            populateCustomLabelsInputs();
-            const banner = document.getElementById("customLabelsSavedBanner");
-            if (banner) banner.style.display = "none";
-            openModal("customLabelsModal");
+        function buildValveOptionsHtml(selectedVal) {
+            const count = getActiveValveCount();
+            let html = "";
+            for (let v = 1; v <= count; v++) {
+                html += `<option value="${v}" ${Number(selectedVal) === v ? "selected" : ""}>${getValveLabel(v)}</option>`;
+            }
+            return html;
         }
 
-        function closeCustomLabelsEditor() {
-            closeModal("customLabelsModal");
+        function syncDynamicChannelUI() {
+            const vCount = getActiveValveCount();
+            const mCount = getActiveMotorCount();
+
+            /* Ensure systemState.valves has entries 1..vCount */
+            for (let v = 1; v <= vCount; v++) {
+                if (!systemState.valves[v]) {
+                    systemState.valves[v] = { state: "CLOSED", startTime: null, lastRun: "Never" };
+                }
+            }
+
+            /* 1. Manual Mode valve & motor dropdowns */
+            const manualValveSel = document.getElementById("manualValveSelect");
+            if (manualValveSel) {
+                const cur = parseInt(manualValveSel.value, 10) || 1;
+                manualValveSel.innerHTML = buildValveOptionsHtml(cur <= vCount ? cur : 1);
+            }
+            const motorWrap = document.getElementById("manualMotorSelectWrapper");
+            const motorSel = document.getElementById("manualMotorSelect");
+            if (motorWrap && motorSel) {
+                if (mCount > 1) {
+                    motorWrap.style.display = "flex";
+                    const curM = parseInt(motorSel.value, 10) || 1;
+                    let mHtml = "";
+                    for (let m = 1; m <= mCount; m++) {
+                        const dev = getPrimaryDeviceByRole("MOTOR");
+                        const mLbl = (dev && Array.isArray(dev.labels) && dev.labels[m - 1]) ? dev.labels[m - 1] : `Motor ${m}`;
+                        mHtml += `<option value="${m}" ${curM === m ? "selected" : ""}>${mLbl}</option>`;
+                    }
+                    motorSel.innerHTML = mHtml;
+                } else {
+                    motorWrap.style.display = "none";
+                }
+            }
+
+            /* 2. Valve Matrix Log header */
+            const matrixHdr = document.getElementById("valveMatrixHeaderRow");
+            if (matrixHdr) {
+                let hdrHtml = "<th>Date</th>";
+                for (let v = 1; v <= vCount; v++) {
+                    hdrHtml += `<th id="valveLogCol${v}">${getValveLabel(v)}</th>`;
+                }
+                hdrHtml += "<th>Day Total</th>";
+                setHtmlIfChanged(matrixHdr, hdrHtml);
+            }
+
+            /* 3. All Valve Status Modal rows */
+            const statusTbody = document.getElementById("valveStatusTableBody");
+            if (statusTbody) {
+                let rowsHtml = "";
+                for (let v = 1; v <= vCount; v++) {
+                    const st = systemState.valves[v] || { state: "CLOSED", lastRun: "Never" };
+                    const isOpen = st.state === "OPEN";
+                    rowsHtml += `
+                      <tr>
+                        <td id="modalVName${v}">${getValveLabel(v)}</td>
+                        <td><span class="status-pill ${isOpen ? 'online' : 'offline'}" id="modalVBadge${v}">${isOpen ? 'OPEN' : 'CLOSED'}</span></td>
+                        <td id="modalVLast${v}" style="font-family: monospace; font-size: 12px; color: #047857;">${st.lastRun || 'Never'}</td>
+                        <td id="modalVLog${v}">${isOpen ? 'Active / Open' : 'Offline / Standby'}</td>
+                      </tr>`;
+                }
+                setHtmlIfChanged(statusTbody, rowsHtml);
+            }
+
+            /* 4. Log Device Filter dropdown */
+            populateLogDeviceFilter();
+        }
+
+        function populateLogDeviceFilter() {
+            const sel = document.getElementById("logDeviceFilter");
+            if (!sel) return;
+            const prev = selectedLogDeviceFilter || "ALL";
+            let html = `<option value="ALL">All Devices</option>`;
+            managedDevices.forEach(d => {
+                html += `<option value="${d.addr}" ${prev === d.addr ? "selected" : ""}>${d.addr} (${d.name})</option>`;
+            });
+            setHtmlIfChanged(sel, html);
+            sel.value = (prev === "ALL" || managedDevices.some(d => d.addr === prev)) ? prev : "ALL";
+            selectedLogDeviceFilter = sel.value;
+        }
+
+        function onLogDeviceFilterChange(val) {
+            selectedLogDeviceFilter = val || "ALL";
+            renderNvsMotorLogsTable();
+            renderValveMatrixTable();
+            renderDailyTimeline();
         }
 
         function applyCustomLabelsToDOM() {
-            setTextIfChanged("motorCardTitle", getMotorLabel());
+            setTextIfChanged("motorCardTitle", getMotorLabel(1));
             setTextIfChanged("actionManualModeTitle", getModeLabel("manual"));
             setTextIfChanged("manualModeModalTitle", `${getModeLabel("manual")} Setup`);
+            setTextIfChanged("actionCyclicModeTitle", `Cyclic Mode (${getModeLabel("cyclic1")} / ${getModeLabel("cyclic2")})`);
+            setTextIfChanged("actionCyclicModeDesc", `Select ${getModeLabel("cyclic1")} or ${getModeLabel("cyclic2")} & choose starting step`);
+            setTextIfChanged("selectCyclic1Title", `Run ${getModeLabel("cyclic1")}`);
+            setTextIfChanged("selectCyclic2Title", `Run ${getModeLabel("cyclic2")}`);
+            setTextIfChanged("settingsCyclic1Title", getModeLabel("cyclic1"));
+            setTextIfChanged("settingsCyclic2Title", getModeLabel("cyclic2"));
             setTextIfChanged("actionPeriodicModeTitle", `Periodic Mode (${getModeLabel("periodic1")} / ${getModeLabel("periodic2")})`);
             setTextIfChanged("actionPeriodicModeDesc", `Start, stop, or monitor ${getModeLabel("periodic1")} & ${getModeLabel("periodic2")} schedules`);
             setTextIfChanged("settingsPeriodic1Title", getModeLabel("periodic1"));
             setTextIfChanged("settingsPeriodic2Title", getModeLabel("periodic2"));
+            setTextIfChanged("settingsDeviceManagerDesc", `${managedDevices.length} device(s) configured • Expand & double-tap to rename`);
 
-            for (let v = 1; v <= 4; v++) {
-                setTextIfChanged(`valveLogCol${v}`, getValveLabel(v));
-                setTextIfChanged(`modalVName${v}`, getValveLabel(v));
-            }
-            const manualSel = document.getElementById("manualValveSelect");
-            if (manualSel) {
-                Array.from(manualSel.options).forEach(opt => {
-                    const vNum = parseInt(opt.value, 10);
-                    if (vNum >= 1 && vNum <= 4 && opt.text !== getValveLabel(vNum)) {
-                        opt.text = getValveLabel(vNum);
-                    }
-                });
-            }
+            syncDynamicChannelUI();
+
             if (systemState.activeValve) {
                 setTextIfChanged("fieldValvesLastRunText", `${getValveLabel(systemState.activeValve)} (${systemState.valves[systemState.activeValve]?.lastRun || ''})`);
             }
@@ -2087,8 +2291,13 @@
             lastMotorUIKey = null;
             renderActiveValveDisplay();
             updateMotorUI(systemState.motorState === "ON");
+            updateCyclicSummaries();
             updateSettingsDescriptions();
 
+            if (document.getElementById("cyclicEditorModal")?.classList.contains("active")) {
+                setTextIfChanged("cyclicEditorTitle", `Configure ${getModeLabel(activePackKey)}`);
+                renderPeriodicSequenceCards();
+            }
             if (document.getElementById("periodicEditorModal")?.classList.contains("active")) {
                 setTextIfChanged("periodicEditorTitle", `Configure ${getModeLabel(activePeriodicKey)}`);
                 renderPeriodicEditor();
@@ -2096,53 +2305,265 @@
             if (document.getElementById("periodicRunModal")?.classList.contains("active")) {
                 openPeriodicRunModal();
             }
-        }
-
-        function populateCustomLabelsInputs() {
-            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
-            setVal("renameMotorInput", getMotorLabel());
-            setVal("renameManualInput", getModeLabel("manual"));
-            setVal("renameValve1Input", getValveLabel(1));
-            setVal("renameValve2Input", getValveLabel(2));
-            setVal("renameValve3Input", getValveLabel(3));
-            setVal("renameValve4Input", getValveLabel(4));
-            setVal("renamePeriodic1Input", getModeLabel("periodic1"));
-            setVal("renamePeriodic2Input", getModeLabel("periodic2"));
-        }
-
-        function saveCustomLabelsFromUI() {
-            const getVal = (id, fb) => { const el = document.getElementById(id); return (el && el.value.trim()) ? el.value.trim() : fb; };
-            customNames = {
-                motor: getVal("renameMotorInput", DEFAULT_CUSTOM_NAMES.motor),
-                valves: {
-                    1: getVal("renameValve1Input", DEFAULT_CUSTOM_NAMES.valves[1]),
-                    2: getVal("renameValve2Input", DEFAULT_CUSTOM_NAMES.valves[2]),
-                    3: getVal("renameValve3Input", DEFAULT_CUSTOM_NAMES.valves[3]),
-                    4: getVal("renameValve4Input", DEFAULT_CUSTOM_NAMES.valves[4])
-                },
-                modes: {
-                    manual: getVal("renameManualInput", DEFAULT_CUSTOM_NAMES.modes.manual),
-                    periodic1: getVal("renamePeriodic1Input", DEFAULT_CUSTOM_NAMES.modes.periodic1),
-                    periodic2: getVal("renamePeriodic2Input", DEFAULT_CUSTOM_NAMES.modes.periodic2)
-                }
-            };
-            try { localStorage.setItem(STORAGE_KEY_CUSTOM_NAMES, JSON.stringify(customNames)); } catch (e) { }
-            applyCustomLabelsToDOM();
-            const banner = document.getElementById("customLabelsSavedBanner");
-            if (banner) {
-                banner.style.display = "block";
-                clearTimeout(window._customLabelsBannerTimer);
-                window._customLabelsBannerTimer = setTimeout(() => { banner.style.display = "none"; }, 2500);
+            if (document.getElementById("deviceManagerModal")?.classList.contains("active")) {
+                renderDeviceTree();
             }
         }
 
-        function resetCustomLabels() {
-            customNames = JSON.parse(JSON.stringify(DEFAULT_CUSTOM_NAMES));
-            try { localStorage.removeItem(STORAGE_KEY_CUSTOM_NAMES); } catch (e) { }
-            populateCustomLabelsInputs();
+        /* Double-Tap Helper (Desktop + Mobile Touch) */
+        let lastTapTimestamp = 0;
+        let lastTapTargetKey = "";
+        function handleModeTitleTouch(e, modeKey) {
+            const now = Date.now();
+            const key = `mode:${modeKey}`;
+            if (lastTapTargetKey === key && (now - lastTapTimestamp) < 350) {
+                e.preventDefault();
+                lastTapTimestamp = 0;
+                promptRenameMode(modeKey);
+            } else {
+                lastTapTimestamp = now;
+                lastTapTargetKey = key;
+            }
+        }
+
+        function handleTreeTouchTap(e, key, actionFn) {
+            const now = Date.now();
+            if (lastTapTargetKey === key && (now - lastTapTimestamp) < 350) {
+                e.preventDefault();
+                lastTapTimestamp = 0;
+                actionFn();
+            } else {
+                lastTapTimestamp = now;
+                lastTapTargetKey = key;
+            }
+        }
+
+        function promptRenameMode(modeKey) {
+            if (!modeKey) return;
+            const current = getModeLabel(modeKey);
+            const next = prompt(`Rename mode "${current}":`, current);
+            if (next !== null && next.trim()) {
+                modeNames[modeKey] = next.trim();
+                persistModeNames();
+                applyCustomLabelsToDOM();
+            }
+        }
+
+        /* ==================== DEVICE MANAGER (TREE VIEW + NVS SYNC) ==================== */
+        function openDeviceManager() {
+            toggleAddDevicePanel(false);
+            renderDeviceTree();
+            openModal("deviceManagerModal");
+            discoverDevicesOverMQTT();
+        }
+
+        function closeDeviceManager() {
+            closeModal("deviceManagerModal");
+        }
+
+        function toggleAddDevicePanel(forceState) {
+            const panel = document.getElementById("addDevicePanel");
+            if (!panel) return;
+            const show = typeof forceState === "boolean" ? forceState : (panel.style.display === "none");
+            panel.style.display = show ? "flex" : "none";
+            if (show) {
+                filterAvailableDevicesDropdown();
+            }
+        }
+
+        function discoverDevicesOverMQTT() {
+            publishCommand("GET_DEVICE_INFO");
+            publishMotorCommand("GET_DEVICE_INFO");
+            filterAvailableDevicesDropdown();
+        }
+
+        function filterAvailableDevicesDropdown() {
+            const q = (document.getElementById("deviceSearchInput")?.value || "").trim().toLowerCase();
+            const sel = document.getElementById("addDeviceSelect");
+            if (!sel) return;
+
+            const matches = discoveredCatalog.filter(dev => {
+                if (!q) return true;
+                const hay = `${dev.addr} ${dev.mcu} ${dev.role} ${dev.name}`.toLowerCase();
+                return hay.includes(q);
+            });
+
+            if (matches.length === 0) {
+                sel.innerHTML = `<option value="">No matching devices found</option>`;
+                return;
+            }
+
+            sel.innerHTML = matches.map(dev => {
+                const already = managedDevices.some(m => m.addr === dev.addr);
+                const chLabel = dev.role === "MOTOR" ? `${dev.channels} Motor(s)` : `${dev.channels} Valve(s)`;
+                return `<option value="${dev.addr}">${dev.mcu} • ${dev.addr} — ${dev.name} (${chLabel})${already ? " [Added]" : ""}</option>`;
+            }).join("");
+        }
+
+        function addSelectedDevice() {
+            const addr = document.getElementById("addDeviceSelect")?.value;
+            if (!addr) return;
+            const found = discoveredCatalog.find(d => d.addr === addr);
+            if (!found) return;
+
+            const existingIdx = managedDevices.findIndex(d => d.addr === addr);
+            if (existingIdx !== -1) {
+                managedDevices[existingIdx] = JSON.parse(JSON.stringify(found));
+            } else {
+                managedDevices.push(JSON.parse(JSON.stringify(found)));
+            }
+            deviceTreeExpanded[addr] = true;
+            persistManagedDevices();
+
+            /* Sync device name & labels to ESP32 NVS */
+            sendDeviceConfigToESP32(addr, `SET_DEVICE_NAME:${found.name}`);
+            if (Array.isArray(found.labels)) {
+                found.labels.forEach((lbl, idx) => {
+                    sendDeviceConfigToESP32(addr, `SET_CHANNEL_LABEL:${idx + 1}:${lbl}`);
+                });
+            }
+
+            toggleAddDevicePanel(false);
             applyCustomLabelsToDOM();
-            const banner = document.getElementById("customLabelsSavedBanner");
-            if (banner) banner.style.display = "none";
+            renderDeviceTree();
+        }
+
+        function removeManagedDevice(addr) {
+            if (managedDevices.length <= 1) {
+                return alert("At least one device must remain in Device Manager.");
+            }
+            if (!confirm(`Remove device ${addr} from Device Manager?`)) return;
+            managedDevices = managedDevices.filter(d => d.addr !== addr);
+            persistManagedDevices();
+            applyCustomLabelsToDOM();
+            renderDeviceTree();
+        }
+
+        function toggleDeviceTreeNode(addr) {
+            deviceTreeExpanded[addr] = !deviceTreeExpanded[addr];
+            renderDeviceTree();
+        }
+
+        function sendDeviceConfigToESP32(addr, cmdPayload) {
+            const dev = managedDevices.find(d => d.addr === addr) || discoveredCatalog.find(d => d.addr === addr);
+            if (!dev) return;
+            if (dev.role === "MOTOR") {
+                publishMotorCommand(cmdPayload, addr);
+            } else {
+                publishCommand(`${addr}:${cmdPayload}`);
+            }
+        }
+
+        function promptRenameDevice(addr) {
+            const dev = managedDevices.find(d => d.addr === addr);
+            if (!dev) return;
+            const next = prompt(`Rename device ${addr} (syncs to ESP32 NVS):`, dev.name);
+            if (next !== null && next.trim()) {
+                dev.name = next.trim().slice(0, 30);
+                persistManagedDevices();
+                sendDeviceConfigToESP32(addr, `SET_DEVICE_NAME:${dev.name}`);
+                applyCustomLabelsToDOM();
+                renderDeviceTree();
+            }
+        }
+
+        function promptRenameDeviceChannel(addr, chNum) {
+            const dev = managedDevices.find(d => d.addr === addr);
+            if (!dev) return;
+            if (!Array.isArray(dev.labels)) dev.labels = [];
+            const cur = dev.labels[chNum - 1] || (dev.role === "MOTOR" ? `Motor ${chNum}` : `Valve ${chNum}`);
+            const next = prompt(`Rename ${addr} channel ${chNum} (syncs to ESP32 NVS):`, cur);
+            if (next !== null && next.trim()) {
+                dev.labels[chNum - 1] = next.trim().slice(0, 22);
+                persistManagedDevices();
+                sendDeviceConfigToESP32(addr, `SET_CHANNEL_LABEL:${chNum}:${dev.labels[chNum - 1]}`);
+                applyCustomLabelsToDOM();
+                renderDeviceTree();
+            }
+        }
+
+        function renderDeviceTree() {
+            const container = document.getElementById("deviceTreeContainer");
+            if (!container) return;
+
+            if (managedDevices.length === 0) {
+                container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px;">No devices added. Click "+ Add Device" above.</div>`;
+                return;
+            }
+
+            container.innerHTML = managedDevices.map(dev => {
+                const expanded = deviceTreeExpanded[dev.addr] !== false;
+                const chCount = Math.max(1, parseInt(dev.channels, 10) || 1);
+                let channelsHtml = "";
+                if (expanded) {
+                    for (let ch = 1; ch <= chCount; ch++) {
+                        const lbl = (dev.labels && dev.labels[ch - 1]) ? dev.labels[ch - 1] : (dev.role === "MOTOR" ? `Motor ${ch}` : `Valve ${ch}`);
+                        channelsHtml += `
+                          <div class="device-channel-row"
+                               ondblclick="promptRenameDeviceChannel('${dev.addr}', ${ch})"
+                               ontouchend="handleTreeTouchTap(event, 'ch:${dev.addr}:${ch}', () => promptRenameDeviceChannel('${dev.addr}', ${ch}))"
+                               title="Double-tap to rename & sync to ESP32 NVS">
+                            <span>
+                              <i class="fa-solid ${dev.role === 'MOTOR' ? 'fa-bolt' : 'fa-faucet-drip'}" style="color: ${dev.role === 'MOTOR' ? '#f59e0b' : '#0284c7'}; margin-right: 6px;"></i>
+                              <strong class="double-tap-editable">${lbl}</strong>
+                            </span>
+                            <span style="font-family: monospace; font-size: 11px; color: var(--text-muted);">CH-${ch} • Double-tap</span>
+                          </div>`;
+                    }
+                }
+
+                return `
+                  <div class="device-tree-card">
+                    <div class="device-tree-header">
+                      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <button class="device-tree-toggle" onclick="toggleDeviceTreeNode('${dev.addr}')" title="${expanded ? 'Collapse' : 'Expand'}">
+                          ${expanded ? '−' : '+'}
+                        </button>
+                        <span class="status-pill online" style="font-family: monospace;">${dev.mcu || 'ESP32'} • ${dev.addr}</span>
+                        <strong class="double-tap-editable"
+                                ondblclick="promptRenameDevice('${dev.addr}')"
+                                ontouchend="handleTreeTouchTap(event, 'dev:${dev.addr}', () => promptRenameDevice('${dev.addr}'))"
+                                title="Double-tap to rename device">${dev.name}</strong>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 6px;">
+                        <span style="font-size: 11px; color: var(--text-muted);">${chCount} ${dev.role === 'MOTOR' ? 'Motor' : 'Valve'}(s)</span>
+                        <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="removeManagedDevice('${dev.addr}')" title="Remove device">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      </div>
+                    </div>
+                    ${expanded ? `<div class="device-tree-children">${channelsHtml}</div>` : ''}
+                  </div>`;
+            }).join("");
+        }
+
+        function handleIncomingDeviceInfo(rawPayload) {
+            try {
+                const info = JSON.parse(rawPayload);
+                if (!info || !info.addr) return;
+                const entry = {
+                    addr: info.addr,
+                    mcu: info.mcu || "ESP32",
+                    role: info.role || "VALVE",
+                    channels: parseInt(info.channels, 10) || 4,
+                    name: info.name || info.addr,
+                    labels: Array.isArray(info.labels) ? info.labels : []
+                };
+
+                const catIdx = discoveredCatalog.findIndex(d => d.addr === entry.addr);
+                if (catIdx !== -1) discoveredCatalog[catIdx] = entry;
+                else discoveredCatalog.push(entry);
+
+                const manIdx = managedDevices.findIndex(d => d.addr === entry.addr);
+                if (manIdx !== -1) {
+                    managedDevices[manIdx] = entry;
+                    persistManagedDevices();
+                    applyCustomLabelsToDOM();
+                }
+                if (document.getElementById("addDevicePanel")?.style.display !== "none") {
+                    filterAvailableDevicesDropdown();
+                }
+            } catch (e) { }
         }
 
         let mqttClient = null;
@@ -2401,14 +2822,16 @@
             return `${h}h ${m}m ${s}s`;
         }
 
-        function addTimelineEvent(dateObj, type, label) {
+        function addTimelineEvent(dateObj, type, label, deviceAddr = null) {
             const isoKey = getTodayISO(dateObj);
+            const resolvedAddr = deviceAddr || (type === "MOTOR" ? (getPrimaryDeviceByRole("MOTOR")?.addr || ACTIVE_MOTOR_ADDRESS) : (getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS));
             if (!dailyTimelineEvents[isoKey]) dailyTimelineEvents[isoKey] = [];
             dailyTimelineEvents[isoKey].push({
                 timestamp: dateObj.getTime(),
                 hour: dateObj.getHours(),
                 timeStr: dateObj.toTimeString().split(' ')[0],
                 type,
+                deviceAddr: resolvedAddr,
                 label
             });
             timelineDirty = true;
@@ -2440,7 +2863,7 @@
         }
 
         window.addEventListener("DOMContentLoaded", () => {
-            loadCustomNames();
+            loadManagedDevicesAndModes();
             loadPersistedSchedules();
             initClock();
             applyCustomLabelsToDOM();
@@ -2501,8 +2924,11 @@
                     mqttClient.subscribe(MQTT_CONFIG.statusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.motorStatusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.motorLogsTopic);
+                    mqttClient.subscribe(MQTT_CONFIG.deviceInfoTopic);
                     publishCommand("GET_STATUS");
+                    publishCommand("GET_DEVICE_INFO");
                     publishMotorCommand("GET_STATUS");
+                    publishMotorCommand("GET_DEVICE_INFO");
                 },
                 onFailure: () => { updateStatusBadges(false); setTimeout(connectMQTT, 2000); }
             });
@@ -2555,6 +2981,11 @@
         function handleIncomingTelemetry(topic, rawPayload) {
             if (!rawPayload) return;
 
+            if (topic === MQTT_CONFIG.deviceInfoTopic) {
+                handleIncomingDeviceInfo(rawPayload);
+                return;
+            }
+
             if (topic === MQTT_CONFIG.motorLogsTopic) {
                 try {
                     const parsed = JSON.parse(rawPayload);
@@ -2606,7 +3037,7 @@
                     systemState.motorSessionStartTimestamp = nowObj;
                 }
                 systemState.motorState = "ON";
-                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned ON`);
+                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned ON`, sourceMotorAddr);
                 updateMotorUI(true);
             } else if (payload === "MOTOR_OFF") {
                 lastCommandSent.motor = "OFF";
@@ -2617,7 +3048,7 @@
                     systemState.motorSessionStartTimestamp = null;
                 }
                 systemState.motorState = "OFF";
-                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`);
+                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`, sourceMotorAddr);
                 updateMotorUI(false);
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
@@ -2625,6 +3056,7 @@
                     const vNum = parseInt(match[1]);
                     const state = match[2];
                     const vLabel = getValveLabel(vNum);
+                    const valveDevAddr = getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS;
                     lastCommandSent.valves[vNum] = state;
 
                     if (state === "ON") {
@@ -2634,9 +3066,11 @@
                         systemState.valves[vNum].lastRun = timeNow;
                         systemState.fieldValvesLastRun = `${vLabel} (${timeNow})`;
                         document.getElementById("fieldValvesLastRunText").innerText = systemState.fieldValvesLastRun;
-                        document.getElementById(`modalVLast${vNum}`).innerText = timeNow;
-                        document.getElementById(`modalVLog${vNum}`).innerText = `Opened at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `${vLabel} OPENED`);
+                        const lastEl = document.getElementById(`modalVLast${vNum}`);
+                        const logEl = document.getElementById(`modalVLog${vNum}`);
+                        if (lastEl) lastEl.innerText = timeNow;
+                        if (logEl) logEl.innerText = `Opened at ${timeNow}`;
+                        addTimelineEvent(nowObj, "VALVE", `${vLabel} OPENED`, valveDevAddr);
                     } else {
                         systemState.valves[vNum].state = "CLOSED";
                         if (systemState.valves[vNum].startTime) {
@@ -2645,8 +3079,9 @@
                             systemState.valves[vNum].startTime = null;
                         }
                         if (systemState.activeValve === vNum) systemState.activeValve = null;
-                        document.getElementById(`modalVLog${vNum}`).innerText = `Closed at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `${vLabel} CLOSED`);
+                        const logEl = document.getElementById(`modalVLog${vNum}`);
+                        if (logEl) logEl.innerText = `Closed at ${timeNow}`;
+                        addTimelineEvent(nowObj, "VALVE", `${vLabel} CLOSED`, valveDevAddr);
                     }
                     renderActiveValveDisplay();
                     updateModalValveBadges(vNum);
@@ -2807,7 +3242,7 @@
         /* ==================== CYCLIC MODE (DURATION-BASED) ==================== */
         function openCyclicEditor(packKey) {
             activePackKey = packKey;
-            setTextIfChanged("cyclicEditorTitle", packKey === 'cyclic1' ? "Configure Cyclic Mode 1" : "Configure Cyclic Mode 2");
+            setTextIfChanged("cyclicEditorTitle", `Configure ${getModeLabel(packKey)}`);
             renderPeriodicSequenceCards();
             openModal('cyclicEditorModal');
         }
@@ -2825,7 +3260,7 @@
                 return openCyclicEditor(packKey);
             }
 
-            setTextIfChanged("startStepPickerTitle", packKey === 'cyclic1' ? "Cyclic Mode 1 Schedule" : "Cyclic Mode 2 Schedule");
+            setTextIfChanged("startStepPickerTitle", `${getModeLabel(packKey)} Schedule`);
 
             container.innerHTML = items.map((item, idx) => {
                 const isValve = item.type === 'VALVE';
@@ -2878,7 +3313,7 @@
             systemState.motorLastRun = timeNow;
             document.getElementById("motorLastRunText").innerText = timeNow;
             document.getElementById("motorStartTime").innerText = timeNow;
-            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `${activePackKey === 'cyclic1' ? 'Cyclic Mode 1' : 'Cyclic Mode 2'} started`);
+            addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `${getModeLabel(activePackKey)} started`);
 
             executePeriodicSequenceStep(selectedStartStepIndex);
         }
@@ -2946,10 +3381,7 @@
               <div style="display: flex; flex-direction: column; gap: 4px;">
                 <label style="font-size: 12px; font-weight: 600;">Select Target Valve:</label>
                 <select class="form-control" onchange="cyclicPacks['${activePackKey}'][${idx}].valveNum = parseInt(this.value)">
-                  <option value="1" ${item.valveNum === 1 ? 'selected' : ''}>Valve 1</option>
-                  <option value="2" ${item.valveNum === 2 ? 'selected' : ''}>Valve 2</option>
-                  <option value="3" ${item.valveNum === 3 ? 'selected' : ''}>Valve 3</option>
-                  <option value="4" ${item.valveNum === 4 ? 'selected' : ''}>Valve 4</option>
+                  ${buildValveOptionsHtml(item.valveNum)}
                 </select>
               </div>
             ` : ''}
@@ -3040,7 +3472,7 @@
             });
             const m = Math.floor(totalSec / 60);
             const s = totalSec % 60;
-            setTextIfChanged("periodicCalculationDisplay", `Target Cycle Duration (${activePackKey === 'cyclic1' ? 'Cyclic Mode 1' : 'Cyclic Mode 2'}): ${m}m ${s}s | Loop Mode Active`);
+            setTextIfChanged("periodicCalculationDisplay", `Target Cycle Duration (${getModeLabel(activePackKey)}): ${m}m ${s}s | Loop Mode Active`);
         }
 
         function saveCyclicEditorSettings() {
@@ -3255,10 +3687,7 @@
                 </div>
                 ${isValve ? `
                 <select class="form-control" style="width: auto; padding: 6px 10px; font-weight: 700;" onchange="updatePeriodicEntryField('${entry.id}', 'valveNum', parseInt(this.value, 10))">
-                  <option value="1" ${entry.valveNum === 1 ? 'selected' : ''}>${getValveLabel(1)}</option>
-                  <option value="2" ${entry.valveNum === 2 ? 'selected' : ''}>${getValveLabel(2)}</option>
-                  <option value="3" ${entry.valveNum === 3 ? 'selected' : ''}>${getValveLabel(3)}</option>
-                  <option value="4" ${entry.valveNum === 4 ? 'selected' : ''}>${getValveLabel(4)}</option>
+                  ${buildValveOptionsHtml(entry.valveNum)}
                 </select>` : `
                 <span style="font-weight: 700; font-size: 13px; color: #0284c7;">
                   <i class="fa-solid fa-hourglass-start"></i> OFF TIME Rest
@@ -4017,9 +4446,12 @@
 
             const tbody = document.getElementById("nvsMotorLogTableBody");
             if (!tbody) return;
-            const list = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
+            const rawList = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
+            const list = selectedLogDeviceFilter === "ALL"
+                ? rawList
+                : rawList.filter(item => (item.addr || nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS) === selectedLogDeviceFilter);
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af;">No NVS motor logs recorded yet.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af;">No NVS motor logs recorded for selected device.</td></tr>';
                 return;
             }
             tbody.innerHTML = list.map(item => {
@@ -4032,29 +4464,40 @@
 
         function recordValveMatrixLog(vNum, startObj, runSec) {
             const dateKey = startObj.toLocaleDateString();
-            if (!valveDailyMatrix[dateKey]) valveDailyMatrix[dateKey] = { 1: 0, 2: 0, 3: 0, 4: 0 };
-            valveDailyMatrix[dateKey][vNum] += runSec;
+            if (!valveDailyMatrix[dateKey]) valveDailyMatrix[dateKey] = {};
+            valveDailyMatrix[dateKey][vNum] = (valveDailyMatrix[dateKey][vNum] || 0) + runSec;
             renderValveMatrixTable();
         }
 
         function renderValveMatrixTable() {
             const tbody = document.getElementById("valveMatrixTableBody");
+            const vCount = getActiveValveCount();
             const dates = Object.keys(valveDailyMatrix);
-            if (dates.length === 0) return tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af;">No valve activity recorded yet.</td></tr>';
+            if (dates.length === 0) return tbody.innerHTML = `<tr><td colspan="${vCount + 2}" style="text-align: center; color: #9ca3af;">No valve activity recorded yet.</td></tr>`;
 
             const formatTime = (sec) => sec > 0 ? `${Math.floor(sec / 60)}m ${sec % 60}s` : '--';
 
             tbody.innerHTML = dates.map(d => {
                 const row = valveDailyMatrix[d];
-                const dayTotalSec = (row[1] || 0) + (row[2] || 0) + (row[3] || 0) + (row[4] || 0);
-                return `<tr><td><b>${d}</b></td><td>${formatTime(row[1])}</td><td>${formatTime(row[2])}</td><td>${formatTime(row[3])}</td><td>${formatTime(row[4])}</td><td style="color: #047857; font-weight: 700;">${formatTime(dayTotalSec)}</td></tr>`;
+                let cols = "";
+                let dayTotalSec = 0;
+                for (let v = 1; v <= vCount; v++) {
+                    const val = row[v] || 0;
+                    dayTotalSec += val;
+                    cols += `<td>${formatTime(val)}</td>`;
+                }
+                return `<tr><td><b>${d}</b></td>${cols}<td style="color: #047857; font-weight: 700;">${formatTime(dayTotalSec)}</td></tr>`;
             }).join('');
         }
 
         function renderDailyTimeline() {
             const container = document.getElementById("dailyTimelineContainer");
             if (!container) return;
-            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice().sort((a, b) => a.timestamp - b.timestamp);
+            const rawEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice();
+            const filtered = selectedLogDeviceFilter === "ALL"
+                ? rawEvents
+                : rawEvents.filter(ev => !ev.deviceAddr || ev.deviceAddr === selectedLogDeviceFilter);
+            const dayEvents = filtered.sort((a, b) => a.timestamp - b.timestamp);
 
             let html = '';
             for (let h = 0; h < 24; h++) {
@@ -4063,7 +4506,7 @@
                 const eventsHtml = matching.length > 0
                     ? matching.map(ev => `
               <div class="timeline-event-chip ${ev.type === 'VALVE' ? 'valve-event' : ''}">
-                <span><strong>${ev.type}:</strong> ${ev.label}</span>
+                <span><strong>${ev.type}${ev.deviceAddr ? ` (${ev.deviceAddr})` : ''}:</strong> ${ev.label}</span>
                 <span style="font-family: monospace; color: var(--text-muted);">${ev.timeStr}</span>
               </div>
             `).join('')
@@ -4111,7 +4554,10 @@
             document.getElementById("valveLogContent").style.display = tab === 'valve' ? 'block' : 'none';
             document.getElementById("totalValveLogContent").style.display = tab === 'totalValve' ? 'flex' : 'none';
 
-            if (tab === 'motor') { updateMotorDailyDisplays(); renderNvsMotorLogsTable(); }
+            if (tab === 'motor') {
+                updateMotorDailyDis
+                lays(); renderNvsMotorLogsTable();
+            }
             if (tab === 'valve') renderValveMatrixTable();
             if (tab === 'totalValve' && timelineDirty) renderDailyTimeline();
         }

@@ -1680,7 +1680,7 @@
                             </div>
                             <div class="packed-info">
                                 <h3>Device Manager</h3>
-                                <p id="settingsDeviceManagerDesc">Add ESP32 devices, expand channels &amp; sync NVS labels</p>
+                                <p id="settingsDeviceManagerDesc">Add devices, expand channels &amp; sync NVS labels</p>
                             </div>
                         </div>
                         <i class="fa-solid fa-chevron-right" style="color: #94a3b8; font-size: 14px;"></i>
@@ -1710,7 +1710,7 @@
                 <div id="addDevicePanel" class="periodic-entry-card" style="display: none; cursor: default; background: #ecfdf5; border-color: #a7f3d0;">
                     <div style="font-size: 13px; font-weight: 700; color: #065f46;">Add Microcontroller Device</div>
                     <div style="display: flex; gap: 8px;">
-                        <input type="text" class="form-control" id="deviceSearchInput" placeholder="Search address, MCU (ESP32), or role..." oninput="filterAvailableDevicesDropdown()">
+                        <input type="text" class="form-control" id="deviceSearchInput" placeholder="Search address, role, or name..." oninput="filterAvailableDevicesDropdown()">
                         <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;" onclick="discoverDevicesOverMQTT()">
                             <i class="fa-solid fa-magnifying-glass"></i> Scan
                         </button>
@@ -1726,13 +1726,19 @@
                 </div>
 
                 <span style="font-size: 11px; color: var(--text-muted);">
-                    <i class="fa-solid fa-circle-info"></i> Click <strong>(+)</strong> to expand motors/valves. <strong>Double-tap</strong> any device or channel to rename and sync to ESP32 NVS.
+                    <i class="fa-solid fa-circle-info"></i> Click <strong>(+)</strong> to expand motors/valves, toggle valves ON/OFF, or <strong>double-tap</strong> to rename.
                 </span>
 
                 <div id="deviceTreeContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
+
+                <div id="deviceManagerSavedBanner" class="mode-banner"
+                    style="display: none; background: #d1fae5; border-color: #6ee7b7; color: #065f46; font-size: 12px; font-weight: 700;">
+                    ✓ Device Manager changes saved and synced to NVS!
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="closeDeviceManager()">Back</button>
+                <button class="btn btn-primary" onclick="saveDeviceManager()">Save</button>
             </div>
         </div>
     </div>
@@ -2069,7 +2075,8 @@
                 role: "VALVE",
                 channels: 4,
                 name: "Field Valve Controller",
-                labels: ["Valve 1", "Valve 2", "Valve 3", "Valve 4"]
+                labels: ["Valve 1", "Valve 2", "Valve 3", "Valve 4"],
+                enabled: [true, true, true, true]
             },
             {
                 addr: "MTR-01",
@@ -2077,7 +2084,8 @@
                 role: "MOTOR",
                 channels: 1,
                 name: "Master Irrigation Motor",
-                labels: ["Motor 1"]
+                labels: ["Motor 1"],
+                enabled: [true]
             }
         ];
 
@@ -2169,13 +2177,25 @@
             if (el && el.innerHTML !== html) el.innerHTML = html;
         }
 
+        function isValveEnabled(vNum) {
+            const dev = getPrimaryDeviceByRole("VALVE");
+            if (dev && Array.isArray(dev.enabled) && typeof dev.enabled[vNum - 1] === "boolean") {
+                return dev.enabled[vNum - 1];
+            }
+            return true;
+        }
+
         function buildValveOptionsHtml(selectedVal) {
             const count = getActiveValveCount();
-            let html = "";
+            const enabledValves = [];
             for (let v = 1; v <= count; v++) {
-                html += `<option value="${v}" ${Number(selectedVal) === v ? "selected" : ""}>${getValveLabel(v)}</option>`;
+                if (isValveEnabled(v)) enabledValves.push(v);
             }
-            return html;
+            if (enabledValves.length === 0) {
+                return `<option value="" disabled selected>No enabled valves</option>`;
+            }
+            const target = enabledValves.includes(Number(selectedVal)) ? Number(selectedVal) : enabledValves[0];
+            return enabledValves.map(v => `<option value="${v}" ${target === v ? "selected" : ""}>${getValveLabel(v)}</option>`).join("");
         }
 
         function syncDynamicChannelUI() {
@@ -2351,6 +2371,8 @@
 
         /* ==================== DEVICE MANAGER (TREE VIEW + NVS SYNC) ==================== */
         function openDeviceManager() {
+            const banner = document.getElementById("deviceManagerSavedBanner");
+            if (banner) banner.style.display = "none";
             toggleAddDevicePanel(false);
             renderDeviceTree();
             openModal("deviceManagerModal");
@@ -2382,21 +2404,26 @@
             const sel = document.getElementById("addDeviceSelect");
             if (!sel) return;
 
-            const matches = discoveredCatalog.filter(dev => {
+            /* Exclude devices that have already been added to Device Manager */
+            const available = discoveredCatalog.filter(dev => !managedDevices.some(m => m.addr === dev.addr));
+            const matches = available.filter(dev => {
                 if (!q) return true;
-                const hay = `${dev.addr} ${dev.mcu} ${dev.role} ${dev.name}`.toLowerCase();
+                const hay = `${dev.addr} ${dev.role} ${dev.name}`.toLowerCase();
                 return hay.includes(q);
             });
 
+            if (available.length === 0) {
+                sel.innerHTML = `<option value="">All available devices are already added</option>`;
+                return;
+            }
             if (matches.length === 0) {
                 sel.innerHTML = `<option value="">No matching devices found</option>`;
                 return;
             }
 
             sel.innerHTML = matches.map(dev => {
-                const already = managedDevices.some(m => m.addr === dev.addr);
                 const chLabel = dev.role === "MOTOR" ? `${dev.channels} Motor(s)` : `${dev.channels} Valve(s)`;
-                return `<option value="${dev.addr}">${dev.mcu} • ${dev.addr} — ${dev.name} (${chLabel})${already ? " [Added]" : ""}</option>`;
+                return `<option value="${dev.addr}">${dev.addr} — ${dev.name} (${chLabel})</option>`;
             }).join("");
         }
 
@@ -2406,16 +2433,17 @@
             const found = discoveredCatalog.find(d => d.addr === addr);
             if (!found) return;
 
-            const existingIdx = managedDevices.findIndex(d => d.addr === addr);
-            if (existingIdx !== -1) {
-                managedDevices[existingIdx] = JSON.parse(JSON.stringify(found));
-            } else {
-                managedDevices.push(JSON.parse(JSON.stringify(found)));
+            if (!managedDevices.some(d => d.addr === addr)) {
+                const cloned = JSON.parse(JSON.stringify(found));
+                if (!Array.isArray(cloned.enabled)) {
+                    cloned.enabled = Array.from({ length: Math.max(1, cloned.channels || 1) }, () => true);
+                }
+                managedDevices.push(cloned);
             }
             deviceTreeExpanded[addr] = true;
             persistManagedDevices();
 
-            /* Sync device name & labels to ESP32 NVS */
+            /* Sync device name, labels & enable flags to NVS */
             sendDeviceConfigToESP32(addr, `SET_DEVICE_NAME:${found.name}`);
             if (Array.isArray(found.labels)) {
                 found.labels.forEach((lbl, idx) => {
@@ -2424,19 +2452,54 @@
             }
 
             toggleAddDevicePanel(false);
+            filterAvailableDevicesDropdown();
             applyCustomLabelsToDOM();
             renderDeviceTree();
         }
 
         function removeManagedDevice(addr) {
-            if (managedDevices.length <= 1) {
-                return alert("At least one device must remain in Device Manager.");
-            }
             if (!confirm(`Remove device ${addr} from Device Manager?`)) return;
             managedDevices = managedDevices.filter(d => d.addr !== addr);
             persistManagedDevices();
+            filterAvailableDevicesDropdown();
             applyCustomLabelsToDOM();
             renderDeviceTree();
+        }
+
+        function toggleDeviceChannelEnabled(addr, chNum, isEnabled) {
+            const dev = managedDevices.find(d => d.addr === addr);
+            if (!dev) return;
+            if (!Array.isArray(dev.enabled)) {
+                dev.enabled = Array.from({ length: Math.max(1, dev.channels || 1) }, () => true);
+            }
+            dev.enabled[chNum - 1] = !!isEnabled;
+            persistManagedDevices();
+            sendDeviceConfigToESP32(addr, `SET_CHANNEL_ENABLED:${chNum}:${isEnabled ? 1 : 0}`);
+            applyCustomLabelsToDOM();
+            renderDeviceTree();
+        }
+
+        function saveDeviceManager() {
+            persistManagedDevices();
+            managedDevices.forEach(dev => {
+                sendDeviceConfigToESP32(dev.addr, `SET_DEVICE_NAME:${dev.name}`);
+                const chCount = Math.max(1, parseInt(dev.channels, 10) || 1);
+                for (let ch = 1; ch <= chCount; ch++) {
+                    const lbl = (dev.labels && dev.labels[ch - 1]) ? dev.labels[ch - 1] : (dev.role === "MOTOR" ? `Motor ${ch}` : `Valve ${ch}`);
+                    sendDeviceConfigToESP32(dev.addr, `SET_CHANNEL_LABEL:${ch}:${lbl}`);
+                    if (dev.role === "VALVE") {
+                        const en = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
+                        sendDeviceConfigToESP32(dev.addr, `SET_CHANNEL_ENABLED:${ch}:${en ? 1 : 0}`);
+                    }
+                }
+            });
+            applyCustomLabelsToDOM();
+            const banner = document.getElementById("deviceManagerSavedBanner");
+            if (banner) {
+                banner.style.display = "block";
+                clearTimeout(window._deviceManagerBannerTimer);
+                window._deviceManagerBannerTimer = setTimeout(() => { banner.style.display = "none"; }, 2500);
+            }
         }
 
         function toggleDeviceTreeNode(addr) {
@@ -2498,16 +2561,26 @@
                 if (expanded) {
                     for (let ch = 1; ch <= chCount; ch++) {
                         const lbl = (dev.labels && dev.labels[ch - 1]) ? dev.labels[ch - 1] : (dev.role === "MOTOR" ? `Motor ${ch}` : `Valve ${ch}`);
+                        const chEnabled = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
                         channelsHtml += `
-                          <div class="device-channel-row"
+                          <div class="device-channel-row" style="${!chEnabled ? 'opacity: 0.55; background: #f1f5f9;' : ''}"
                                ondblclick="promptRenameDeviceChannel('${dev.addr}', ${ch})"
                                ontouchend="handleTreeTouchTap(event, 'ch:${dev.addr}:${ch}', () => promptRenameDeviceChannel('${dev.addr}', ${ch}))"
-                               title="Double-tap to rename & sync to ESP32 NVS">
+                               title="Double-tap to rename & sync to NVS">
                             <span>
                               <i class="fa-solid ${dev.role === 'MOTOR' ? 'fa-bolt' : 'fa-faucet-drip'}" style="color: ${dev.role === 'MOTOR' ? '#f59e0b' : '#0284c7'}; margin-right: 6px;"></i>
                               <strong class="double-tap-editable">${lbl}</strong>
+                              <span style="font-family: monospace; font-size: 11px; color: var(--text-muted); margin-left: 6px;">CH-${ch}</span>
                             </span>
-                            <span style="font-family: monospace; font-size: 11px; color: var(--text-muted);">CH-${ch} • Double-tap</span>
+                            <div style="display: flex; align-items: center; gap: 8px;" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()">
+                              ${dev.role === 'VALVE' ? `
+                                <span style="font-size: 11px; font-weight: 700; color: ${chEnabled ? '#059669' : '#6b7280'};">${chEnabled ? 'Enabled' : 'Disabled'}</span>
+                                <label class="switch">
+                                  <input type="checkbox" ${chEnabled ? 'checked' : ''} onchange="toggleDeviceChannelEnabled('${dev.addr}', ${ch}, this.checked)">
+                                  <span class="slider"></span>
+                                </label>
+                              ` : `<span style="font-family: monospace; font-size: 11px; color: var(--text-muted);">Double-tap</span>`}
+                            </div>
                           </div>`;
                     }
                 }
@@ -2519,7 +2592,7 @@
                         <button class="device-tree-toggle" onclick="toggleDeviceTreeNode('${dev.addr}')" title="${expanded ? 'Collapse' : 'Expand'}">
                           ${expanded ? '−' : '+'}
                         </button>
-                        <span class="status-pill online" style="font-family: monospace;">${dev.mcu || 'ESP32'} • ${dev.addr}</span>
+                        <span class="status-pill online" style="font-family: monospace;">${dev.addr}</span>
                         <strong class="double-tap-editable"
                                 ondblclick="promptRenameDevice('${dev.addr}')"
                                 ontouchend="handleTreeTouchTap(event, 'dev:${dev.addr}', () => promptRenameDevice('${dev.addr}'))"
@@ -2547,7 +2620,8 @@
                     role: info.role || "VALVE",
                     channels: parseInt(info.channels, 10) || 4,
                     name: info.name || info.addr,
-                    labels: Array.isArray(info.labels) ? info.labels : []
+                    labels: Array.isArray(info.labels) ? info.labels : [],
+                    enabled: Array.isArray(info.enabled) ? info.enabled : Array.from({ length: parseInt(info.channels, 10) || 4 }, () => true)
                 };
 
                 const catIdx = discoveredCatalog.findIndex(d => d.addr === entry.addr);
@@ -4313,7 +4387,10 @@
         }
 
         function startManualMode() {
-            const vNum = parseInt(document.getElementById("manualValveSelect").value);
+            const vNum = parseInt(document.getElementById("manualValveSelect").value, 10);
+            if (!vNum || !isValveEnabled(vNum)) {
+                return alert("No enabled valves available. Enable a valve in Device Manager first.");
+            }
             const totalSec = (manualTimer.hr * 3600) + (manualTimer.min * 60);
 
             closeModal("manualModeModal");

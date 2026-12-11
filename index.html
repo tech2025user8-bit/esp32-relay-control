@@ -1173,7 +1173,8 @@
         .theme-clock-dial {
             width: 220px;
             height: 220px;
-            background: #e2e8f0;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
             border-radius: 50%;
             position: relative;
             display: flex;
@@ -1224,6 +1225,108 @@
 
         .theme-clock-num:hover {
             background: rgba(16, 185, 129, 0.2);
+        }
+
+        /* Green Theme Calendar Modal */
+        .green-cal-container {
+            background: #ffffff;
+            border-radius: 20px;
+            overflow: hidden;
+            width: 330px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border-color);
+        }
+
+        .green-cal-header {
+            background: linear-gradient(135deg, var(--header-bg-start), var(--header-bg-end));
+            color: #ffffff;
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .green-cal-body {
+            padding: 16px;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .green-cal-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 700;
+            font-size: 14px;
+            color: #064e3b;
+        }
+
+        .green-cal-nav button {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
+            border: 1px solid #a7f3d0;
+            background: #ecfdf5;
+            color: #047857;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .green-cal-nav button:hover {
+            background: #d1fae5;
+        }
+
+        .green-cal-weekdays,
+        .green-cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+            text-align: center;
+        }
+
+        .green-cal-weekdays span {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            padding: 4px 0;
+        }
+
+        .green-cal-day {
+            height: 34px;
+            border-radius: 50%;
+            border: 1px solid transparent;
+            background: transparent;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .green-cal-day:hover {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .green-cal-day.today {
+            border-color: #10b981;
+            color: #047857;
+        }
+
+        .green-cal-day.selected {
+            background: linear-gradient(135deg, #059669, #10b981);
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        input[type="date"],
+        input[type="time"],
+        select {
+            accent-color: #059669;
         }
 
         .log-header-controls .back-button {
@@ -1564,7 +1667,9 @@
     <div class="modal-overlay" id="manualModeModal">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 id="manualModeModalTitle" class="double-tap-editable" title="Double-tap to rename mode" ondblclick="promptRenameMode('manual')" ontouchend="handleModeTitleTouch(event, 'manual')">Manual Mode Setup</h2>
+                <h2 id="manualModeModalTitle" class="double-tap-editable" title="Double-tap to rename mode"
+                    ondblclick="promptRenameMode('manual')" ontouchend="handleModeTitleTouch(event, 'manual')">Manual
+                    Mode Setup</h2>
                 <button class="btn-close" onclick="closeModal('manualModeModal')">&times;</button>
             </div>
             <div class="modal-body">
@@ -1676,7 +1781,8 @@
                 <div class="packed-settings-list">
                     <div class="packed-setting-card" onclick="openDeviceManager()">
                         <div class="packed-setting-left">
-                            <div class="packed-icon-badge" style="background: #0f766e;"><i class="fa-solid fa-microchip"></i>
+                            <div class="packed-icon-badge" style="background: #0f766e;"><i
+                                    class="fa-solid fa-microchip"></i>
                             </div>
                             <div class="packed-info">
                                 <h3>Device Manager</h3>
@@ -1699,7 +1805,8 @@
             <div class="modal-header">
                 <h2><i class="fa-solid fa-microchip" style="color: #0f766e;"></i> Device Manager</h2>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="toggleAddDevicePanel()">
+                    <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;"
+                        onclick="toggleAddDevicePanel()">
                         <i class="fa-solid fa-plus"></i> Add Device
                     </button>
                     <button class="btn-close" onclick="closeDeviceManager()">&times;</button>
@@ -1707,11 +1814,15 @@
             </div>
             <div class="modal-body">
                 <!-- Collapsible Add Device Flow (Search + Dropdown) -->
-                <div id="addDevicePanel" class="periodic-entry-card" style="display: none; cursor: default; background: #ecfdf5; border-color: #a7f3d0;">
+                <div id="addDevicePanel" class="periodic-entry-card"
+                    style="display: none; cursor: default; background: #ecfdf5; border-color: #a7f3d0;">
                     <div style="font-size: 13px; font-weight: 700; color: #065f46;">Add Microcontroller Device</div>
                     <div style="display: flex; gap: 8px;">
-                        <input type="text" class="form-control" id="deviceSearchInput" placeholder="Search address, role, or name..." oninput="filterAvailableDevicesDropdown()">
-                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;" onclick="discoverDevicesOverMQTT()">
+                        <input type="text" class="form-control" id="deviceSearchInput"
+                            placeholder="Search address, role, or name..." oninput="filterAvailableDevicesDropdown()">
+                        <button class="btn btn-secondary"
+                            style="font-size: 12px; padding: 6px 12px; white-space: nowrap;"
+                            onclick="discoverDevicesOverMQTT()">
                             <i class="fa-solid fa-magnifying-glass"></i> Scan
                         </button>
                     </div>
@@ -1720,13 +1831,16 @@
                         <select class="form-control" id="addDeviceSelect"></select>
                     </div>
                     <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="toggleAddDevicePanel(false)">Cancel</button>
-                        <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="addSelectedDevice()">Add Selected Device</button>
+                        <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;"
+                            onclick="toggleAddDevicePanel(false)">Cancel</button>
+                        <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;"
+                            onclick="addSelectedDevice()">Add Selected Device</button>
                     </div>
                 </div>
 
                 <span style="font-size: 11px; color: var(--text-muted);">
-                    <i class="fa-solid fa-circle-info"></i> Click <strong>(+)</strong> to expand motors/valves, toggle valves ON/OFF, or <strong>double-tap</strong> to rename.
+                    <i class="fa-solid fa-circle-info"></i> Click <strong>(+)</strong> to expand motors/valves, toggle
+                    valves ON/OFF, or <strong>double-tap</strong> to rename.
                 </span>
 
                 <div id="deviceTreeContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
@@ -1747,7 +1861,9 @@
     <div class="modal-overlay" id="cyclicEditorModal" style="z-index: 1050;">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 id="cyclicEditorTitle" class="double-tap-editable" title="Double-tap to rename mode" ondblclick="promptRenameMode(activePackKey)" ontouchend="handleModeTitleTouch(event, activePackKey)">Configure Cyclic Mode</h2>
+                <h2 id="cyclicEditorTitle" class="double-tap-editable" title="Double-tap to rename mode"
+                    ondblclick="promptRenameMode(activePackKey)"
+                    ontouchend="handleModeTitleTouch(event, activePackKey)">Configure Cyclic Mode</h2>
                 <button class="btn-close" onclick="closeModal('cyclicEditorModal')">&times;</button>
             </div>
             <div class="modal-body" id="modalScrollBody">
@@ -1794,7 +1910,9 @@
     <div class="modal-overlay" id="periodicEditorModal" style="z-index: 1050;">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 id="periodicEditorTitle" class="double-tap-editable" title="Double-tap to rename mode" ondblclick="promptRenameMode(activePeriodicKey)" ontouchend="handleModeTitleTouch(event, activePeriodicKey)">Configure Periodic Mode</h2>
+                <h2 id="periodicEditorTitle" class="double-tap-editable" title="Double-tap to rename mode"
+                    ondblclick="promptRenameMode(activePeriodicKey)"
+                    ontouchend="handleModeTitleTouch(event, activePeriodicKey)">Configure Periodic Mode</h2>
                 <button class="btn-close" onclick="closeModal('periodicEditorModal')">&times;</button>
             </div>
             <div class="modal-body" id="periodicEditorScrollBody">
@@ -1879,19 +1997,48 @@
         </div>
     </div>
 
+    <!-- 7B. Green Theme Calendar Picker Modal -->
+    <div class="modal-overlay" id="greenCalendarModal" style="z-index: 1120;">
+        <div class="green-cal-container">
+            <div class="green-cal-header">
+                <div id="greenCalYearLabel" style="font-size: 12px; font-weight: 700; opacity: 0.85;">2026</div>
+                <div id="greenCalDateLabel" style="font-size: 22px; font-weight: 800;">Fri, Dec 11</div>
+            </div>
+            <div class="green-cal-body">
+                <div class="green-cal-nav">
+                    <button type="button" onclick="shiftGreenCalendarMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
+                    <span id="greenCalMonthLabel">December 2026</span>
+                    <button type="button" onclick="shiftGreenCalendarMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+                <div class="green-cal-weekdays">
+                    <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                </div>
+                <div class="green-cal-grid" id="greenCalGrid"></div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+                    <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 10px;" onclick="selectGreenCalendarToday()">TODAY</button>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="closeModal('greenCalendarModal')">CANCEL</button>
+                        <button type="button" class="btn btn-primary" style="font-size: 12px; padding: 6px 14px;" onclick="confirmGreenCalendar()">OK</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 8. Full-Screen Activity Logs Modal -->
     <div class="modal-overlay fullscreen-overlay" id="logsModal">
         <div class="modal-container fullscreen-container">
             <div class="modal-header">
                 <h2>📋 System Activity Logs</h2>
                 <div class="log-header-controls">
-                    <select id="logDeviceFilter" class="log-date-input" onchange="onLogDeviceFilterChange(this.value)" style="max-width: 155px;">
+                    <select id="logDeviceFilter" class="log-date-input" onchange="onLogDeviceFilterChange(this.value)"
+                        style="max-width: 155px;">
                         <option value="ALL">All Devices</option>
                     </select>
                     <label for="logDatePicker" style="font-size: 12px; font-weight: 700; color: var(--text-muted);">
                         <i class="fa-regular fa-calendar"></i> Date:
                     </label>
-                    <input type="date" id="logDatePicker" class="log-date-input" onchange="onLogDateChange(this.value)">
+                    <input type="date" id="logDatePicker" class="log-date-input" onclick="event.preventDefault(); openGreenCalendar(this.value, (val) => { this.value = val; onLogDateChange(val); })" onchange="onLogDateChange(this.value)">
                     <button class="btn-close back-button" aria-label="Back to dashboard" title="Back"
                         onclick="closeModal('logsModal')"><i class="fa-solid fa-arrow-left"></i></button>
                 </div>
@@ -1925,18 +2072,14 @@
                         <table class="data-table">
                             <thead>
                                 <tr>
-                                    <th>#</th>
-                                    <th>Motor Addr</th>
-                                    <th>Event</th>
-                                    <th>Timestamp</th>
-                                    <th>Duration</th>
-                                    <th>Relay Mode</th>
+                                    <th>Motor ESP Address</th>
+                                    <th>Date</th>
+                                    <th>Total Run Time</th>
                                 </tr>
                             </thead>
                             <tbody id="nvsMotorLogTableBody">
                                 <tr>
-                                    <td colspan="6" style="text-align: center; color: #9ca3af;">Waiting for ESP32 Motor
-                                        NVS logs...</td>
+                                    <td colspan="3" style="text-align: center; color: #9ca3af;">Waiting for Motor NVS logs...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1976,6 +2119,7 @@
                 </div>
             </div>
             <div class="modal-footer">
+                <button class="btn btn-primary" onclick="downloadLogsCSV()"><i class="fa-solid fa-download"></i> Download CSV</button>
                 <button class="btn btn-secondary" onclick="closeModal('logsModal')">Close</button>
             </div>
         </div>
@@ -3711,11 +3855,11 @@
               <div class="periodic-entry-times">
                 <div>
                   <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Calendar Date</label>
-                  <input type="date" class="form-control" value="${rc.anchorDate}" onchange="updatePeriodicRepeatField('anchorDate', this.value)">
+                  <input type="date" class="form-control" value="${rc.anchorDate}" onclick="event.preventDefault(); openGreenCalendar('${rc.anchorDate}', (v) => updatePeriodicRepeatField('anchorDate', v))" onchange="updatePeriodicRepeatField('anchorDate', this.value)">
                 </div>
                 <div>
                   <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Time</label>
-                  <input type="time" class="form-control" value="${rc.anchorTime}" onchange="updatePeriodicRepeatField('anchorTime', this.value)">
+                  <input type="time" class="form-control" value="${rc.anchorTime}" onclick="event.preventDefault(); openTimeDialer('${rc.anchorTime}', (v) => updatePeriodicRepeatField('anchorTime', v))" onchange="updatePeriodicRepeatField('anchorTime', this.value)">
                 </div>
               </div>
               <div class="periodic-entry-times">
@@ -3811,18 +3955,18 @@
             <div class="periodic-entry-times">
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Schedule Date</label>
-                <input type="date" class="form-control" value="${entry.date}" onchange="updatePeriodicEntryField('${entry.id}', 'date', this.value)">
+                <input type="date" class="form-control" value="${entry.date}" onclick="event.preventDefault(); openGreenCalendar('${entry.date}', (v) => updatePeriodicEntryField('${entry.id}', 'date', v))" onchange="updatePeriodicEntryField('${entry.id}', 'date', this.value)">
               </div>
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">ON / Start Time</label>
-                <input type="time" class="form-control" value="${entry.onTime}" onchange="updatePeriodicEntryField('${entry.id}', 'onTime', this.value)">
+                <input type="time" class="form-control" value="${entry.onTime}" onclick="event.preventDefault(); openTimeDialer('${entry.onTime}', (v) => updatePeriodicEntryField('${entry.id}', 'onTime', v))" onchange="updatePeriodicEntryField('${entry.id}', 'onTime', this.value)">
               </div>
             </div>
 
             <div class="periodic-entry-times" style="grid-template-columns: 1fr 1fr 1fr;">
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">OFF / End Time</label>
-                <input type="time" class="form-control" value="${entry.offTime || win.offTime}" onchange="updatePeriodicEntryField('${entry.id}', 'offTime', this.value)">
+                <input type="time" class="form-control" value="${entry.offTime || win.offTime}" onclick="event.preventDefault(); openTimeDialer('${entry.offTime || win.offTime}', (v) => updatePeriodicEntryField('${entry.id}', 'offTime', v))" onchange="updatePeriodicEntryField('${entry.id}', 'offTime', this.value)">
               </div>
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">Duration (Hours)</label>
@@ -4403,16 +4547,103 @@
             document.getElementById("clockPointerHead").style.transform = `rotate(-${deg}deg)`;
         }
 
+        let timeDialerConfirmCallback = null;
+
+        function openTimeDialer(hhmm, onConfirm) {
+            const parts = (hhmm || "08:00").split(":");
+            tempPicker = {
+                hr: Math.max(0, Math.min(23, parseInt(parts[0], 10) || 0)),
+                min: Math.max(0, Math.min(59, parseInt(parts[1], 10) || 0))
+            };
+            activeClockTarget = "timeInput";
+            timeDialerConfirmCallback = typeof onConfirm === "function" ? onConfirm : null;
+            switchClockMode('HR');
+            openModal('clockPickerModal');
+        }
+
         function confirmClockPicker() {
             if (activeClockTarget === 'manualTimer') {
                 manualTimer = { ...tempPicker };
                 document.getElementById("manualTimerText").innerText = `${String(manualTimer.hr).padStart(2, '0')} Hours : ${String(manualTimer.min).padStart(2, '0')} Mins`;
+            } else if (activeClockTarget === 'timeInput') {
+                const hhmm = `${String(tempPicker.hr).padStart(2, '0')}:${String(tempPicker.min).padStart(2, '0')}`;
+                if (timeDialerConfirmCallback) timeDialerConfirmCallback(hhmm);
+                timeDialerConfirmCallback = null;
             } else if (typeof activeClockTarget === 'object') {
                 activeClockTarget.hr = tempPicker.hr;
                 activeClockTarget.min = tempPicker.min;
                 renderPeriodicSequenceCards();
             }
             closeModal('clockPickerModal');
+        }
+
+        /* ==================== GREEN THEME CALENDAR PICKER ==================== */
+        let greenCalViewYear = new Date().getFullYear();
+        let greenCalViewMonth = new Date().getMonth();
+        let greenCalSelectedISO = getTodayISO();
+        let greenCalConfirmCallback = null;
+
+        function openGreenCalendar(initialISO, onConfirm) {
+            const iso = (initialISO && /^\d{4}-\d{2}-\d{2}$/.test(initialISO)) ? initialISO : getTodayISO();
+            const parts = iso.split("-");
+            greenCalSelectedISO = iso;
+            greenCalViewYear = parseInt(parts[0], 10) || new Date().getFullYear();
+            greenCalViewMonth = (parseInt(parts[1], 10) || 1) - 1;
+            greenCalConfirmCallback = typeof onConfirm === "function" ? onConfirm : null;
+            renderGreenCalendar();
+            openModal('greenCalendarModal');
+        }
+
+        function shiftGreenCalendarMonth(delta) {
+            greenCalViewMonth += delta;
+            if (greenCalViewMonth < 0) { greenCalViewMonth = 11; greenCalViewYear--; }
+            if (greenCalViewMonth > 11) { greenCalViewMonth = 0; greenCalViewYear++; }
+            renderGreenCalendar();
+        }
+
+        function selectGreenCalendarDate(iso) {
+            greenCalSelectedISO = iso;
+            renderGreenCalendar();
+        }
+
+        function selectGreenCalendarToday() {
+            const now = new Date();
+            greenCalSelectedISO = getTodayISO(now);
+            greenCalViewYear = now.getFullYear();
+            greenCalViewMonth = now.getMonth();
+            renderGreenCalendar();
+        }
+
+        function confirmGreenCalendar() {
+            if (greenCalConfirmCallback) greenCalConfirmCallback(greenCalSelectedISO);
+            greenCalConfirmCallback = null;
+            closeModal('greenCalendarModal');
+        }
+
+        function renderGreenCalendar() {
+            const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            const selParts = greenCalSelectedISO.split("-");
+            const selDateObj = new Date(parseInt(selParts[0], 10), parseInt(selParts[1], 10) - 1, parseInt(selParts[2], 10));
+            setTextIfChanged("greenCalYearLabel", String(selDateObj.getFullYear()));
+            setTextIfChanged("greenCalDateLabel", selDateObj.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }));
+            setTextIfChanged("greenCalMonthLabel", `${monthNames[greenCalViewMonth]} ${greenCalViewYear}`);
+
+            const grid = document.getElementById("greenCalGrid");
+            if (!grid) return;
+            const firstDay = new Date(greenCalViewYear, greenCalViewMonth, 1).getDay();
+            const daysInMonth = new Date(greenCalViewYear, greenCalViewMonth + 1, 0).getDate();
+            const todayISO = getTodayISO();
+
+            let html = "";
+            for (let b = 0; b < firstDay; b++) {
+                html += `<span></span>`;
+            }
+            for (let d = 1; d <= daysInMonth; d++) {
+                const iso = `${greenCalViewYear}-${String(greenCalViewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const cls = `green-cal-day${iso === todayISO ? ' today' : ''}${iso === greenCalSelectedISO ? ' selected' : ''}`;
+                html += `<button type="button" class="${cls}" onclick="selectGreenCalendarDate('${iso}')">${d}</button>`;
+            }
+            grid.innerHTML = html;
         }
 
         function startManualMode() {
@@ -4546,26 +4777,107 @@
             updateMotorDailyDisplays();
         }
 
+        function getMotorSummaryRows() {
+            const grouped = {};
+            const rawList = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
+            const fallbackAddr = nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS;
+
+            rawList.forEach(item => {
+                const addr = item.addr || fallbackAddr;
+                const dateISO = (item.ts && item.ts > 0) ? getTodayISO(new Date(item.ts * 1000)) : selectedLogDateISO;
+                const key = `${addr}|${dateISO}`;
+                if (!grouped[key]) grouped[key] = { addr, date: dateISO, totalSec: 0 };
+                grouped[key].totalSec += Math.max(0, parseInt(item.dur, 10) || 0);
+            });
+
+            /* Include live/today session runtime for the active motor address */
+            const todayISO = getTodayISO(new Date());
+            const liveTodaySec = getMotorSecondsForISO(todayISO);
+            const todayKey = `${fallbackAddr}|${todayISO}`;
+            if (liveTodaySec > 0 || (nvsMotorLogs.total_sec || 0) > 0) {
+                if (!grouped[todayKey]) {
+                    grouped[todayKey] = { addr: fallbackAddr, date: todayISO, totalSec: Math.max(liveTodaySec, nvsMotorLogs.total_sec || 0) };
+                } else if (liveTodaySec > grouped[todayKey].totalSec) {
+                    grouped[todayKey].totalSec = liveTodaySec;
+                }
+            }
+
+            let rows = Object.values(grouped).sort((a, b) => b.date.localeCompare(a.date));
+            if (selectedLogDeviceFilter !== "ALL") {
+                rows = rows.filter(r => r.addr === selectedLogDeviceFilter);
+            }
+            return rows;
+        }
+
         function renderNvsMotorLogsTable() {
             const totalEl = document.getElementById("nvsMotorTotalValue");
             if (totalEl) totalEl.innerText = formatHMS(nvsMotorLogs.total_sec || 0);
 
             const tbody = document.getElementById("nvsMotorLogTableBody");
             if (!tbody) return;
-            const rawList = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
-            const list = selectedLogDeviceFilter === "ALL"
-                ? rawList
-                : rawList.filter(item => (item.addr || nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS) === selectedLogDeviceFilter);
-            if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #9ca3af;">No NVS motor logs recorded for selected device.</td></tr>';
+            const rows = getMotorSummaryRows();
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: #9ca3af;">No motor logs recorded for selected device.</td></tr>';
                 return;
             }
-            tbody.innerHTML = list.map(item => {
-                const motorAddr = item.addr || nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS;
-                const tsText = item.ts && item.ts > 0 ? new Date(item.ts * 1000).toLocaleString() : 'Boot/Pre-NTP';
-                const durText = item.dur > 0 ? formatHMS(item.dur) : '--';
-                return `<tr><td><b>#${item.id}</b></td><td style="font-family: monospace; font-weight: 700; color: #047857;">${motorAddr}</td><td><span class="status-pill ${item.ev === 'ON' ? 'online' : 'offline'}">${item.ev}</span></td><td style="font-family: monospace; font-size: 12px;">${tsText}</td><td>${durText}</td><td style="font-size: 12px;">${item.mode}</td></tr>`;
-            }).join('');
+            tbody.innerHTML = rows.map(row => `
+                <tr>
+                    <td style="font-family: monospace; font-weight: 700; color: #047857;">${row.addr}</td>
+                    <td style="font-family: monospace; font-size: 12px;">${row.date}</td>
+                    <td style="font-weight: 700;">${formatHMS(row.totalSec)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function downloadLogsCSV() {
+            const lines = [];
+            lines.push("=== MOTOR LOG ===");
+            lines.push("Motor ESP Address,Date,Total Run Time");
+            const motorRows = getMotorSummaryRows();
+            if (motorRows.length === 0) {
+                lines.push(`${ACTIVE_MOTOR_ADDRESS},${selectedLogDateISO},${formatHMS(getMotorSecondsForISO(selectedLogDateISO))}`);
+            } else {
+                motorRows.forEach(r => lines.push(`"${r.addr}","${r.date}","${formatHMS(r.totalSec)}"`));
+            }
+
+            lines.push("");
+            lines.push("=== VALVE LOG ===");
+            const vCount = getActiveValveCount();
+            const vHeaders = ["Date"];
+            for (let v = 1; v <= vCount; v++) vHeaders.push(`"${getValveLabel(v)}"`);
+            vHeaders.push("Day Total");
+            lines.push(vHeaders.join(","));
+            Object.keys(valveDailyMatrix).forEach(d => {
+                const row = valveDailyMatrix[d];
+                let total = 0;
+                const cols = [`"${d}"`];
+                for (let v = 1; v <= vCount; v++) {
+                    const sec = row[v] || 0;
+                    total += sec;
+                    cols.push(`"${formatHMS(sec)}"`);
+                }
+                cols.push(`"${formatHMS(total)}"`);
+                lines.push(cols.join(","));
+            });
+
+            lines.push("");
+            lines.push("=== DAILY TIMELINE ===");
+            lines.push("Date,Time,Device,Type,Event");
+            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice().sort((a, b) => a.timestamp - b.timestamp);
+            dayEvents.forEach(ev => {
+                const safeLabel = String(ev.label || "").replace(/"/g, '""');
+                lines.push(`"${selectedLogDateISO}","${ev.timeStr}","${ev.deviceAddr || ''}","${ev.type}","${safeLabel}"`);
+            });
+
+            const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `spd_farm_logs_${selectedLogDateISO}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
         }
 
         function recordValveMatrixLog(vNum, startObj, runSec) {

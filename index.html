@@ -2229,6 +2229,9 @@
         const STORAGE_KEY_DEVICES = "spd_farm_devices_v1";
         const STORAGE_KEY_MODE_NAMES = "spd_farm_mode_names_v1";
         const STORAGE_KEY_USER_LOGS = "spd_farm_user_logs_v1";
+        const STORAGE_KEY_CYCLIC = "spd_farm_cyclic_v1";
+        const STORAGE_KEY_PERIODIC = "spd_farm_periodic_v1";
+        const STORAGE_KEY_EXEC_GUARD = "spd_farm_exec_guard_v1";
 
         let activeUserId = "User 1";
 
@@ -3089,6 +3092,7 @@
         let lastMotorUIKey = null;
         let timelineDirty = true;
         let transitionTimerHandle = null;
+        let hydraulicShutdownInProgress = false;
         let executedEventTokens = new Set();
         let lastCommandSent = { motor: null, valves: { 1: null, 2: null, 3: null, 4: null } };
 
@@ -3184,7 +3188,7 @@
                     if (parsed.periodic1) {
                         periodicModes.periodic1 = {
                             enabled: parsed.periodic1.enabled !== false,
-                            running: false,
+                            running: !!parsed.periodic1.running,
                             repeatConfig: { ...defaultRepeatConfig(), ...(parsed.periodic1.repeatConfig || {}) },
                             entries: Array.isArray(parsed.periodic1.entries) ? parsed.periodic1.entries.map(normalizePeriodicEntry) : []
                         };
@@ -3192,7 +3196,7 @@
                     if (parsed.periodic2) {
                         periodicModes.periodic2 = {
                             enabled: parsed.periodic2.enabled !== false,
-                            running: false,
+                            running: !!parsed.periodic2.running,
                             repeatConfig: { ...defaultRepeatConfig(), ...(parsed.periodic2.repeatConfig || {}) },
                             entries: Array.isArray(parsed.periodic2.entries) ? parsed.periodic2.entries.map(normalizePeriodicEntry) : []
                         };
@@ -3213,8 +3217,8 @@
             try {
                 localStorage.setItem(userScopedKey(STORAGE_KEY_CYCLIC), JSON.stringify(cyclicPacks));
                 localStorage.setItem(userScopedKey(STORAGE_KEY_PERIODIC), JSON.stringify({
-                    periodic1: { enabled: periodicModes.periodic1.enabled, running: false, repeatConfig: periodicModes.periodic1.repeatConfig, entries: periodicModes.periodic1.entries },
-                    periodic2: { enabled: periodicModes.periodic2.enabled, running: false, repeatConfig: periodicModes.periodic2.repeatConfig, entries: periodicModes.periodic2.entries }
+                    periodic1: { enabled: periodicModes.periodic1.enabled, running: !!periodicModes.periodic1.running, repeatConfig: periodicModes.periodic1.repeatConfig, entries: periodicModes.periodic1.entries },
+                    periodic2: { enabled: periodicModes.periodic2.enabled, running: !!periodicModes.periodic2.running, repeatConfig: periodicModes.periodic2.repeatConfig, entries: periodicModes.periodic2.entries }
                 }));
             } catch (e) { }
         }
@@ -3726,30 +3730,40 @@
         }
 
         /* 5-Second Hydraulic Safety Overlap During Valve Transitions */
-        function switchActiveValveInterlocked(newValveNum, callback) {
+        const HYDRAULIC_TRANSITION_MS = 5000;
+        function switchActiveValveInterlocked(newValveNum, callback, motorDurationSec = 0) {
             if (transitionTimerHandle) {
                 clearTimeout(transitionTimerHandle);
                 transitionTimerHandle = null;
             }
+            hydraulicShutdownInProgress = false;
 
+            const maxV = Math.max(4, getActiveValveCount());
+            const allValves = Array.from({ length: maxV }, (_, idx) => idx + 1);
             /* Include valves from an interrupted transition so no previous valve
                can remain open after a newer step takes control. */
-            const oldValves = [1, 2, 3, 4].filter(v =>
+            const oldValves = allValves.filter(v =>
                 v !== newValveNum &&
-                (systemState.valves[v].state === "OPEN" || lastCommandSent.valves[v] === "ON" ||
+                ((systemState.valves[v] && systemState.valves[v].state === "OPEN") || lastCommandSent.valves[v] === "ON" ||
                     (systemState.activeValve === v))
             );
             const oldV = oldValves.length ? oldValves[0] : null;
 
             systemState.activeValve = newValveNum;
+            if (!systemState.valves[newValveNum]) {
+                systemState.valves[newValveNum] = { state: "CLOSED" };
+            }
             if (oldV) {
                 systemState.transitionValves = { oldV, newV: newValveNum };
                 renderActiveValveDisplay();
-                sendMotorCommandDedup("ON");
+                sendMotorCommandDedup("ON", motorDurationSec);
                 sendValveCommandDedup(newValveNum, "ON");
 
                 transitionTimerHandle = setTimeout(() => {
-                    oldValves.forEach(v => sendValveCommandDedup(v, "OFF"));
+                    oldValves.forEach(v => {
+                        sendValveCommandDedup(v, "OFF");
+                        if (systemState.valves[v]) systemState.valves[v].state = "CLOSED";
+                    });
                     systemState.transitionValves = null;
                     transitionTimerHandle = null;
                     renderActiveValveDisplay();
@@ -3757,7 +3771,7 @@
                 }, HYDRAULIC_TRANSITION_MS);
             } else {
                 systemState.transitionValves = null;
-                sendMotorCommandDedup("ON");
+                sendMotorCommandDedup("ON", motorDurationSec);
                 sendValveCommandDedup(newValveNum, "ON");
                 renderActiveValveDisplay();
                 if (callback) callback();
@@ -3765,21 +3779,39 @@
         }
 
         function closeActiveValveWithHydraulicSafety(callback) {
+            if (hydraulicShutdownInProgress && transitionTimerHandle) {
+                return;
+            }
             if (transitionTimerHandle) {
                 clearTimeout(transitionTimerHandle);
                 transitionTimerHandle = null;
             }
 
-            const openValves = [1, 2, 3, 4].filter(v => systemState.valves[v].state === "OPEN" || lastCommandSent.valves[v] === "ON");
+            const maxV = Math.max(4, getActiveValveCount());
+            const allValves = Array.from({ length: maxV }, (_, idx) => idx + 1);
+            const openValves = allValves.filter(v =>
+                (systemState.valves[v] && systemState.valves[v].state === "OPEN") || lastCommandSent.valves[v] === "ON"
+            );
             if (openValves.length > 0) {
+                hydraulicShutdownInProgress = true;
                 transitionTimerHandle = setTimeout(() => {
-                    openValves.forEach(v => sendValveCommandDedup(v, "OFF"));
+                    openValves.forEach(v => {
+                        sendValveCommandDedup(v, "OFF");
+                        if (systemState.valves[v]) systemState.valves[v].state = "CLOSED";
+                    });
                     sendMotorCommandDedup("OFF");
+                    systemState.activeValve = null;
+                    systemState.transitionValves = null;
+                    hydraulicShutdownInProgress = false;
                     transitionTimerHandle = null;
+                    renderActiveValveDisplay();
                     if (callback) callback();
                 }, HYDRAULIC_TRANSITION_MS);
             } else {
+                hydraulicShutdownInProgress = false;
                 sendMotorCommandDedup("OFF");
+                systemState.activeValve = null;
+                renderActiveValveDisplay();
                 if (callback) callback();
             }
         }
@@ -4585,10 +4617,26 @@
         }
 
         function savePeriodicEditorSettings() {
+            const mode = periodicModes[activePeriodicKey];
             recalculatePeriodicChain(activePeriodicKey, 0);
+            if (mode) {
+                mode.running = !!mode.enabled;
+                if (mode.running) {
+                    ["periodic1", "periodic2"].forEach(k => {
+                        if (k !== activePeriodicKey) periodicModes[k].running = false;
+                    });
+                    if (systemState.currentMode !== "CYCLIC" && systemState.currentMode !== "MANUAL") {
+                        systemState.currentMode = "PERIODIC";
+                        systemState.activePeriodicModeKey = activePeriodicKey;
+                    }
+                }
+            }
             persistSchedules();
             closeModal('periodicEditorModal');
             updateSettingsDescriptions();
+            if (mode && mode.running) {
+                evaluatePeriodicSchedules(true);
+            }
         }
 
         function togglePeriodicModeEnabled(isEnabled) {
@@ -4651,6 +4699,7 @@
             const mode = periodicModes[modeKey];
             const wasRunning = mode.running;
             mode.running = false;
+            persistSchedules();
 
             if (wasRunning) {
                 addTimelineEvent(new Date(), "MOTOR", `${getModeLabel(modeKey)} stopped`);
@@ -4705,10 +4754,27 @@
             openModal('periodicRunModal');
         }
 
-        function evaluatePeriodicSchedules(forceSync = false) {
-            const nowObj = new Date();
-            const nowMs = nowObj.getTime();
+        function resolvePeriodicEvalWindow(entry, rw, todayISO, nowMs) {
+            if (!(rw.enabled && rw.active)) {
+                return getEntryWindowTimestamps(entry);
+            }
+            const todayWin = getEntryWindowTimestamps({ ...entry, date: todayISO });
+            if (nowMs >= todayWin.startTs && nowMs < todayWin.endTs) {
+                return todayWin;
+            }
+            const yesterdayISO = addDaysToISO(todayISO, -1);
+            const yesterdayWin = getEntryWindowTimestamps({ ...entry, date: yesterdayISO });
+            if (nowMs >= yesterdayWin.startTs && nowMs < yesterdayWin.endTs) {
+                return yesterdayWin;
+            }
+            return todayWin;
+        }
+
+        function evaluatePeriodicSchedules(forceSync = false, nowMsOverride = null) {
+            const nowMs = (typeof nowMsOverride === "number" && !Number.isNaN(nowMsOverride)) ? nowMsOverride : Date.now();
+            const nowObj = new Date(nowMs);
             const todayISO = getTodayISO(nowObj);
+            const maxV = Math.max(4, getActiveValveCount());
 
             for (const modeKey of ["periodic1", "periodic2"]) {
                 const mode = periodicModes[modeKey];
@@ -4718,7 +4784,9 @@
                 if (rw.enabled && !rw.active) {
                     /* Inside X-day disable window or outside repeat window: ensure valves/motor are off */
                     if (systemState.currentMode === "PERIODIC" && systemState.activePeriodicModeKey === modeKey) {
-                        const anyValveOn = [1, 2, 3, 4].some(v => systemState.valves[v].state === "OPEN" || lastCommandSent.valves[v] === "ON");
+                        const anyValveOn = Array.from({ length: maxV }, (_, i) => i + 1).some(v =>
+                            (systemState.valves[v] && systemState.valves[v].state === "OPEN") || lastCommandSent.valves[v] === "ON"
+                        );
                         if (anyValveOn && !systemState.transitionValves) {
                             closeActiveValveWithHydraulicSafety(() => { updateMotorUI(false); });
                         } else if (!anyValveOn && systemState.motorState === "ON") {
@@ -4731,14 +4799,17 @@
 
                 const list = mode.entries || [];
                 const activeValveEntries = [];
+                let activeEndTs = 0;
                 let inOffTimer = false;
 
                 for (const rawEntry of list) {
                     const entry = normalizePeriodicEntry(rawEntry);
                     if (entry.enabled === false) continue;
+                    if (entry.type !== 'OFF_TIMER') {
+                        if (entry.valveNum < 1 || entry.valveNum > maxV || !isValveEnabled(entry.valveNum)) continue;
+                    }
 
-                    const evalEntry = (rw.enabled && rw.active) ? { ...entry, date: todayISO } : entry;
-                    const { startTs, endTs } = getEntryWindowTimestamps(evalEntry);
+                    const { startTs, endTs } = resolvePeriodicEvalWindow(entry, rw, todayISO, nowMs);
                     const onToken = `${modeKey}:${entry.id}:${startTs}:ON`;
                     const offToken = `${modeKey}:${entry.id}:${endTs}:OFF`;
 
@@ -4746,7 +4817,9 @@
                         if (entry.type === 'OFF_TIMER') {
                             inOffTimer = true;
                         } else {
-                            activeValveEntries.push(evalEntry);
+                            activeValveEntries.push(entry);
+                            activeEndTs = endTs;
+                            const remSec = Math.max(1, Math.floor((endTs - nowMs) / 1000));
                             if (!executedEventTokens.has(onToken) || forceSync) {
                                 executedEventTokens.add(onToken);
                                 persistExecutedTokens();
@@ -4757,7 +4830,14 @@
                                 systemState.activePeriodicModeKey = modeKey;
                                 switchActiveValveInterlocked(entry.valveNum, () => {
                                     updateMotorUI(true);
-                                });
+                                }, remSec);
+                            }
+                            if (systemState.currentMode === "PERIODIC" && !mainCountdownInterval) {
+                                const h = Math.floor(remSec / 3600);
+                                const m = String(Math.floor((remSec % 3600) / 60)).padStart(2, '0');
+                                const s = String(remSec % 60).padStart(2, '0');
+                                const remEl = document.getElementById("motorRemainingTime");
+                                if (remEl) remEl.innerText = h > 0 ? `${String(h).padStart(2, '0')}:${m}:${s}` : `${m}:${s}`;
                             }
                         }
                     } else if (nowMs >= endTs) {
@@ -4765,20 +4845,27 @@
                             executedEventTokens.add(offToken);
                             persistExecutedTokens();
                             sendValveCommandDedup(entry.valveNum, "OFF");
+                            if (systemState.valves[entry.valveNum]) systemState.valves[entry.valveNum].state = "CLOSED";
                         }
                     }
                 }
 
                 const shouldRest = inOffTimer || activeValveEntries.length === 0;
                 if (shouldRest && systemState.currentMode === "PERIODIC" && systemState.activePeriodicModeKey === modeKey) {
-                    const anyValveOn = [1, 2, 3, 4].some(v => systemState.valves[v].state === "OPEN" || lastCommandSent.valves[v] === "ON");
+                    const anyValveOn = Array.from({ length: maxV }, (_, i) => i + 1).some(v =>
+                        (systemState.valves[v] && systemState.valves[v].state === "OPEN") || lastCommandSent.valves[v] === "ON"
+                    );
                     if (anyValveOn && !systemState.transitionValves) {
                         closeActiveValveWithHydraulicSafety(() => {
                             updateMotorUI(false);
+                            const remEl = document.getElementById("motorRemainingTime");
+                            if (remEl) remEl.innerText = "--:--";
                         });
                     } else if (!anyValveOn && systemState.motorState === "ON") {
                         sendMotorCommandDedup("OFF");
                         updateMotorUI(false);
+                        const remEl = document.getElementById("motorRemainingTime");
+                        if (remEl) remEl.innerText = "--:--";
                     }
                 }
             }

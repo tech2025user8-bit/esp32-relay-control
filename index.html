@@ -2217,6 +2217,8 @@
             motorLogsTopic: "esp32/motor/logs",
             combinedCommandTopic: "esp32/combined/set",
             combinedStatusTopic: "esp32/combined/status",
+            simCommandTopic: "esp32/sim/set",
+            simStatusTopic: "esp32/sim/status",
             deviceInfoTopic: "esp32/device/info"
         };
 
@@ -2268,6 +2270,16 @@
                 role: "COMBINED",
                 channels: 5,
                 name: "Combined Motor + Valve",
+                labels: ["Motor 1", "Valve 1", "Valve 2", "Valve 3", "Valve 4"],
+                enabled: [true, true, true, true, true]
+            },
+            {
+                addr: "SIM-01",
+                mcu: "ESP32",
+                role: "COMBINED",
+                isSimulator: true,
+                channels: 5,
+                name: "Combined Simulator (Bare ESP32)",
                 labels: ["Motor 1", "Valve 1", "Valve 2", "Valve 3", "Valve 4"],
                 enabled: [true, true, true, true, true]
             }
@@ -2677,6 +2689,7 @@
             publishCommand("GET_DEVICE_INFO");
             publishMotorCommand("GET_DEVICE_INFO");
             publishCombinedCommand("GET_DEVICE_INFO");
+            publishSimCommand("GET_DEVICE_INFO");
             filterAvailableDevicesDropdown();
         }
 
@@ -2793,7 +2806,9 @@
         function sendDeviceConfigToESP32(addr, cmdPayload) {
             const dev = managedDevices.find(d => d.addr === addr) || discoveredCatalog.find(d => d.addr === addr);
             if (!dev) return;
-            if (dev.role === "COMBINED") {
+            if (dev.isSimulator || dev.addr.startsWith("SIM-")) {
+                publishSimCommand(`${addr}:${cmdPayload}`);
+            } else if (dev.role === "COMBINED") {
                 publishCombinedCommand(`${addr}:${cmdPayload}`);
             } else if (dev.role === "MOTOR") {
                 publishMotorCommand(cmdPayload, addr);
@@ -3386,6 +3401,7 @@
                     mqttClient.subscribe(MQTT_CONFIG.motorStatusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.motorLogsTopic);
                     mqttClient.subscribe(MQTT_CONFIG.combinedStatusTopic);
+                    mqttClient.subscribe(MQTT_CONFIG.simStatusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.deviceInfoTopic);
                     publishCommand("GET_STATUS");
                     publishCommand("GET_DEVICE_INFO");
@@ -3393,12 +3409,15 @@
                     publishMotorCommand("GET_DEVICE_INFO");
                     publishCombinedCommand("GET_STATUS");
                     publishCombinedCommand("GET_DEVICE_INFO");
+                    publishSimCommand("GET_STATUS");
+                    publishSimCommand("GET_DEVICE_INFO");
                     if (!espHealthTimer) {
                         espHealthTimer = setInterval(() => {
                             if (isBrokerConnected && mqttClient && mqttClient.isConnected()) {
                                 publishCommand("GET_STATUS");
                                 publishMotorCommand("GET_STATUS");
                                 publishCombinedCommand("GET_STATUS");
+                                publishSimCommand("GET_STATUS");
                             }
                             refreshEspDeviceBadge();
                         }, 15000);
@@ -3419,9 +3438,21 @@
             }
         }
 
+        function publishSimCommand(payload) {
+            if (mqttClient && mqttClient.isConnected()) {
+                const msg = new Paho.MQTT.Message(payload);
+                msg.destinationName = MQTT_CONFIG.simCommandTopic;
+                mqttClient.send(msg);
+            }
+        }
+
         function publishCommand(payload) {
             if (!mqttClient || !mqttClient.isConnected()) return;
             const valveDev = getPrimaryDeviceByRole("VALVE");
+            if (valveDev && (valveDev.isSimulator || valveDev.addr.startsWith("SIM-"))) {
+                publishSimCommand(`${valveDev.addr}:${payload}`);
+                return;
+            }
             if (valveDev && valveDev.role === "COMBINED") {
                 publishCombinedCommand(`${valveDev.addr}:${payload}`);
                 return;
@@ -3437,6 +3468,10 @@
                 ? managedDevices.find(d => d.addr === motorAddr)
                 : getPrimaryDeviceByRole("MOTOR");
             const targetAddr = motorAddr || (motorDev ? motorDev.addr : ACTIVE_MOTOR_ADDRESS);
+            if (motorDev && (motorDev.isSimulator || motorDev.addr.startsWith("SIM-"))) {
+                publishSimCommand(`${targetAddr}:${payload}`);
+                return;
+            }
             if (motorDev && motorDev.role === "COMBINED") {
                 publishCombinedCommand(`${targetAddr}:${payload}`);
                 return;
@@ -3503,7 +3538,8 @@
             let sourceMotorAddr = sourceAddr;
 
             if ((topic === MQTT_CONFIG.motorStatusTopic && payload.startsWith("MTR-")) ||
-                (topic === MQTT_CONFIG.combinedStatusTopic && payload.startsWith("CMB-"))) {
+                (topic === MQTT_CONFIG.combinedStatusTopic && payload.startsWith("CMB-")) ||
+                (topic === MQTT_CONFIG.simStatusTopic && payload.startsWith("SIM-"))) {
                 const colonIdx = payload.indexOf(":");
                 if (colonIdx !== -1) {
                     sourceAddr = payload.slice(0, colonIdx);
@@ -3518,7 +3554,7 @@
             }
             markDeviceHeartbeat(sourceAddr, true);
 
-            if ((topic === MQTT_CONFIG.motorStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic) &&
+            if ((topic === MQTT_CONFIG.motorStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic || topic === MQTT_CONFIG.simStatusTopic) &&
                 !managedDevices.some(d => d.addr === sourceAddr)) {
                 return;
             }

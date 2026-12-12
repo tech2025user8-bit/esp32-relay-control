@@ -70,6 +70,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
         }
 
         .brand-section {
@@ -106,21 +108,33 @@
         .header-actions {
             display: flex;
             gap: 8px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            align-items: center;
+            max-width: 100%;
         }
 
         .btn-header {
             background: rgba(255, 255, 255, 0.15);
             border: 1px solid rgba(255, 255, 255, 0.2);
             color: #ffffff;
-            padding: 8px 14px;
+            padding: 7px 12px;
             border-radius: 20px;
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             gap: 6px;
             transition: all 0.2s;
+            white-space: nowrap;
+            flex-shrink: 0;
+            max-width: 100%;
+        }
+
+        select.btn-header option {
+            color: #064e3b;
+            background: #ffffff;
         }
 
         .btn-header:hover {
@@ -3295,17 +3309,79 @@
         }
 
         /* MQTT Connection Engine */
+        const ESP_HEARTBEAT_TIMEOUT_MS = 45000;
+        let isBrokerConnected = false;
+        let deviceLastSeenByAddr = {};
+        let deviceOnlineByAddr = {};
+        let espHealthTimer = null;
+
+        function setBrokerBadgeState(state) {
+            const b = document.getElementById("brokerPill");
+            if (!b) return;
+            if (state === "connected") {
+                isBrokerConnected = true;
+                b.className = "status-pill connected";
+                b.innerText = "CONNECTED";
+            } else if (state === "connecting") {
+                isBrokerConnected = false;
+                b.className = "status-pill connecting";
+                b.innerText = "CONNECTING...";
+            } else {
+                isBrokerConnected = false;
+                b.className = "status-pill offline";
+                b.innerText = "DISCONNECTED";
+            }
+            refreshEspDeviceBadge();
+        }
+
+        function markDeviceHeartbeat(addr, isOnline) {
+            if (!addr) return;
+            if (isOnline) {
+                deviceOnlineByAddr[addr] = true;
+                deviceLastSeenByAddr[addr] = Date.now();
+            } else {
+                deviceOnlineByAddr[addr] = false;
+            }
+            refreshEspDeviceBadge();
+        }
+
+        function refreshEspDeviceBadge() {
+            const e = document.getElementById("espPill");
+            if (!e) return;
+            if (!isBrokerConnected || managedDevices.length === 0) {
+                e.className = "status-pill offline";
+                e.innerText = "OFFLINE";
+                return;
+            }
+            const now = Date.now();
+            const anyAlive = managedDevices.some(dev =>
+                deviceOnlineByAddr[dev.addr] === true &&
+                (now - (deviceLastSeenByAddr[dev.addr] || 0)) <= ESP_HEARTBEAT_TIMEOUT_MS
+            );
+            if (anyAlive) {
+                e.className = "status-pill online";
+                e.innerText = "ONLINE";
+            } else {
+                e.className = "status-pill offline";
+                e.innerText = "OFFLINE";
+            }
+        }
+
         function connectMQTT() {
+            setBrokerBadgeState("connecting");
             const clientId = "SPD_Dash_" + Math.random().toString(16).substr(2, 8);
             mqttClient = new Paho.MQTT.Client(MQTT_CONFIG.host, MQTT_CONFIG.port, MQTT_CONFIG.path, clientId);
 
-            mqttClient.onConnectionLost = () => { updateStatusBadges(false); setTimeout(connectMQTT, 2000); };
+            mqttClient.onConnectionLost = () => {
+                setBrokerBadgeState("disconnected");
+                setTimeout(connectMQTT, 2000);
+            };
             mqttClient.onMessageArrived = (msg) => { handleIncomingTelemetry(msg.destinationName, msg.payloadString); };
 
             mqttClient.connect({
                 useSSL: true, userName: MQTT_CONFIG.username, password: MQTT_CONFIG.password,
                 onSuccess: () => {
-                    updateStatusBadges(true);
+                    setBrokerBadgeState("connected");
                     mqttClient.subscribe(MQTT_CONFIG.statusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.motorStatusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.motorLogsTopic);
@@ -3317,8 +3393,21 @@
                     publishMotorCommand("GET_DEVICE_INFO");
                     publishCombinedCommand("GET_STATUS");
                     publishCombinedCommand("GET_DEVICE_INFO");
+                    if (!espHealthTimer) {
+                        espHealthTimer = setInterval(() => {
+                            if (isBrokerConnected && mqttClient && mqttClient.isConnected()) {
+                                publishCommand("GET_STATUS");
+                                publishMotorCommand("GET_STATUS");
+                                publishCombinedCommand("GET_STATUS");
+                            }
+                            refreshEspDeviceBadge();
+                        }, 15000);
+                    }
                 },
-                onFailure: () => { updateStatusBadges(false); setTimeout(connectMQTT, 2000); }
+                onFailure: () => {
+                    setBrokerBadgeState("disconnected");
+                    setTimeout(connectMQTT, 2000);
+                }
             });
         }
 
@@ -3374,21 +3463,17 @@
         }
 
         function updateStatusBadges(isConnected) {
-            const b = document.getElementById("brokerPill");
-            const e = document.getElementById("espPill");
-            if (isConnected) {
-                b.className = "status-pill connected"; b.innerText = "CONNECTED";
-                e.className = "status-pill online"; e.innerText = "ONLINE";
-            } else {
-                b.className = "status-pill offline"; b.innerText = "DISCONNECTED";
-                e.className = "status-pill offline"; e.innerText = "OFFLINE";
-            }
+            setBrokerBadgeState(isConnected ? "connected" : "disconnected");
         }
 
         function handleIncomingTelemetry(topic, rawPayload) {
             if (!rawPayload) return;
 
             if (topic === MQTT_CONFIG.deviceInfoTopic) {
+                try {
+                    const info = JSON.parse(rawPayload);
+                    if (info && info.addr) markDeviceHeartbeat(info.addr, true);
+                } catch (e) { }
                 handleIncomingDeviceInfo(rawPayload);
                 return;
             }
@@ -3398,6 +3483,7 @@
                     const parsed = JSON.parse(rawPayload);
                     if (parsed && Array.isArray(parsed.logs)) {
                         const logAddr = parsed.addr || ACTIVE_MOTOR_ADDRESS;
+                        markDeviceHeartbeat(logAddr, true);
                         nvsMotorLogs = {
                             addr: logAddr,
                             total_sec: parsed.total_sec || 0,
@@ -3411,15 +3497,30 @@
             }
 
             let payload = rawPayload.trim().toUpperCase();
-            let sourceMotorAddr = getPrimaryDeviceByRole("MOTOR")?.addr || ACTIVE_MOTOR_ADDRESS;
+            let sourceAddr = topic === MQTT_CONFIG.statusTopic
+                ? (getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS)
+                : (getPrimaryDeviceByRole("MOTOR")?.addr || ACTIVE_MOTOR_ADDRESS);
+            let sourceMotorAddr = sourceAddr;
+
             if ((topic === MQTT_CONFIG.motorStatusTopic && payload.startsWith("MTR-")) ||
                 (topic === MQTT_CONFIG.combinedStatusTopic && payload.startsWith("CMB-"))) {
                 const colonIdx = payload.indexOf(":");
                 if (colonIdx !== -1) {
-                    sourceMotorAddr = payload.slice(0, colonIdx);
+                    sourceAddr = payload.slice(0, colonIdx);
+                    sourceMotorAddr = sourceAddr;
                     payload = payload.slice(colonIdx + 1);
-                    if (!managedDevices.some(d => d.addr === sourceMotorAddr)) return;
                 }
+            }
+
+            if (payload === "OFFLINE") {
+                markDeviceHeartbeat(sourceAddr, false);
+                return;
+            }
+            markDeviceHeartbeat(sourceAddr, true);
+
+            if ((topic === MQTT_CONFIG.motorStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic) &&
+                !managedDevices.some(d => d.addr === sourceAddr)) {
+                return;
             }
             const nowObj = new Date();
             const timeNow = nowObj.toLocaleTimeString();

@@ -603,21 +603,22 @@
         }
 
         .packed-setting-card {
-            background: #1e293b;
-            color: #ffffff;
+            background: #ffffff;
+            color: var(--text-main);
             border-radius: 16px;
             padding: 16px 20px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             cursor: pointer;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-            transition: transform 0.15s, background 0.15s;
-            border: 1px solid #334155;
+            box-shadow: 0 2px 8px rgba(6, 78, 59, 0.04);
+            transition: transform 0.15s, background 0.15s, border-color 0.15s;
+            border: 1.5px solid var(--border-color);
         }
 
         .packed-setting-card:hover {
-            background: #273548;
+            background: #f0fdf4;
+            border-color: #bbf7d0;
             transform: translateY(-1px);
         }
 
@@ -636,17 +637,18 @@
             justify-content: center;
             font-size: 18px;
             color: #ffffff;
+            flex-shrink: 0;
         }
 
         .packed-info h3 {
             font-size: 15px;
             font-weight: 700;
-            color: #f8fafc;
+            color: #064e3b;
         }
 
         .packed-info p {
             font-size: 12px;
-            color: #94a3b8;
+            color: var(--text-muted);
         }
 
         /* Interactive Schedule Start Picker Card */
@@ -1427,6 +1429,10 @@
                     </div>
                 </div>
                 <div class="header-actions">
+                    <select id="activeUserSelect" class="btn-header" onchange="switchActiveUser(this.value)" title="Switch Active User" style="cursor: pointer;">
+                        <option value="User 1">👤 User 1</option>
+                        <option value="User 2">👤 User 2</option>
+                    </select>
                     <button class="btn-header" onclick="openModal('logsModal')"><i
                             class="fa-solid fa-clipboard-list"></i> 📋 Logs</button>
                     <button class="btn-header" onclick="openModal('settingsModal')"><i class="fa-solid fa-gear"></i> ⚙
@@ -2198,11 +2204,20 @@
             deviceInfoTopic: "esp32/device/info"
         };
 
-        /* Multi-MCU & Multi-Device Registry */
+        /* Multi-User & Multi-Device Registry */
         const ACTIVE_MOTOR_ADDRESS = "MTR-01";
         const ACTIVE_VALVE_ADDRESS = "VLV-01";
+        const STORAGE_KEY_ACTIVE_USER = "spd_farm_active_user_v1";
         const STORAGE_KEY_DEVICES = "spd_farm_devices_v1";
         const STORAGE_KEY_MODE_NAMES = "spd_farm_mode_names_v1";
+        const STORAGE_KEY_USER_LOGS = "spd_farm_user_logs_v1";
+
+        let activeUserId = "User 1";
+
+        function userScopedKey(baseKey) {
+            const slug = activeUserId.toLowerCase().replace(/\s+/g, "_");
+            return `${baseKey}_${slug}`;
+        }
 
         const DEFAULT_MODE_NAMES = {
             manual: "Manual Mode",
@@ -2240,7 +2255,10 @@
         let selectedLogDeviceFilter = "ALL";
 
         function ensureDefaultDevices() {
-            if (!Array.isArray(managedDevices) || managedDevices.length === 0) {
+            if (!Array.isArray(managedDevices)) {
+                managedDevices = [];
+            }
+            if (managedDevices.length === 0 && activeUserId === "User 1") {
                 managedDevices = JSON.parse(JSON.stringify(BUILTIN_DEVICE_CATALOG));
             }
             managedDevices.forEach(d => {
@@ -2252,16 +2270,33 @@
 
         function loadManagedDevicesAndModes() {
             try {
-                const rawDev = localStorage.getItem(STORAGE_KEY_DEVICES);
+                const savedUser = localStorage.getItem(STORAGE_KEY_ACTIVE_USER);
+                if (savedUser === "User 1" || savedUser === "User 2") {
+                    activeUserId = savedUser;
+                }
+            } catch (e) { }
+            const userSel = document.getElementById("activeUserSelect");
+            if (userSel) userSel.value = activeUserId;
+
+            managedDevices = [];
+            try {
+                let rawDev = localStorage.getItem(userScopedKey(STORAGE_KEY_DEVICES));
+                if (!rawDev && activeUserId === "User 1") {
+                    rawDev = localStorage.getItem(STORAGE_KEY_DEVICES);
+                }
                 if (rawDev) {
                     const parsed = JSON.parse(rawDev);
-                    if (Array.isArray(parsed) && parsed.length > 0) managedDevices = parsed;
+                    if (Array.isArray(parsed)) managedDevices = parsed;
                 }
             } catch (e) { }
             ensureDefaultDevices();
 
+            modeNames = { ...DEFAULT_MODE_NAMES };
             try {
-                const rawModes = localStorage.getItem(STORAGE_KEY_MODE_NAMES);
+                let rawModes = localStorage.getItem(userScopedKey(STORAGE_KEY_MODE_NAMES));
+                if (!rawModes && activeUserId === "User 1") {
+                    rawModes = localStorage.getItem(STORAGE_KEY_MODE_NAMES);
+                }
                 if (rawModes) {
                     modeNames = { ...DEFAULT_MODE_NAMES, ...JSON.parse(rawModes) };
                 }
@@ -2269,33 +2304,93 @@
         }
 
         function persistManagedDevices() {
-            try { localStorage.setItem(STORAGE_KEY_DEVICES, JSON.stringify(managedDevices)); } catch (e) { }
+            try { localStorage.setItem(userScopedKey(STORAGE_KEY_DEVICES), JSON.stringify(managedDevices)); } catch (e) { }
         }
 
         function persistModeNames() {
-            try { localStorage.setItem(STORAGE_KEY_MODE_NAMES, JSON.stringify(modeNames)); } catch (e) { }
+            try { localStorage.setItem(userScopedKey(STORAGE_KEY_MODE_NAMES), JSON.stringify(modeNames)); } catch (e) { }
+        }
+
+        function persistUserLogs() {
+            try {
+                localStorage.setItem(userScopedKey(STORAGE_KEY_USER_LOGS), JSON.stringify({
+                    motorLogs: motorLogs.slice(0, 50),
+                    valveDailyMatrix,
+                    dailyMotorSeconds,
+                    dailyTimelineEvents
+                }));
+            } catch (e) { }
+        }
+
+        function loadUserLogs() {
+            motorLogs = [];
+            valveDailyMatrix = {};
+            dailyMotorSeconds = {};
+            dailyTimelineEvents = {};
+            try {
+                const raw = localStorage.getItem(userScopedKey(STORAGE_KEY_USER_LOGS));
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.motorLogs)) motorLogs = parsed.motorLogs;
+                    if (parsed.valveDailyMatrix && typeof parsed.valveDailyMatrix === "object") valveDailyMatrix = parsed.valveDailyMatrix;
+                    if (parsed.dailyMotorSeconds && typeof parsed.dailyMotorSeconds === "object") dailyMotorSeconds = parsed.dailyMotorSeconds;
+                    if (parsed.dailyTimelineEvents && typeof parsed.dailyTimelineEvents === "object") dailyTimelineEvents = parsed.dailyTimelineEvents;
+                }
+            } catch (e) { }
+        }
+
+        function switchActiveUser(newUserId) {
+            if (!newUserId || newUserId === activeUserId) return;
+            persistManagedDevices();
+            persistModeNames();
+            persistSchedules();
+            persistUserLogs();
+
+            activeUserId = newUserId;
+            try { localStorage.setItem(STORAGE_KEY_ACTIVE_USER, activeUserId); } catch (e) { }
+
+            const userSel = document.getElementById("activeUserSelect");
+            if (userSel) userSel.value = activeUserId;
+
+            selectedLogDeviceFilter = "ALL";
+            lastActiveValveRenderKey = null;
+            lastMotorUIKey = null;
+            timelineDirty = true;
+
+            loadManagedDevicesAndModes();
+            loadPersistedSchedules();
+            loadUserLogs();
+            filterAvailableDevicesDropdown();
+            applyCustomLabelsToDOM();
+            updateMotorDailyDisplays();
+            renderNvsMotorLogsTable();
+            renderValveMatrixTable();
+            renderDailyTimeline();
         }
 
         function getPrimaryDeviceByRole(role) {
-            return managedDevices.find(d => d.role === role) || BUILTIN_DEVICE_CATALOG.find(d => d.role === role);
+            return managedDevices.find(d => d.role === role) || null;
         }
 
         function getActiveValveCount() {
             const dev = getPrimaryDeviceByRole("VALVE");
-            const ch = dev ? parseInt(dev.channels, 10) : 4;
+            if (!dev) return 0;
+            const ch = parseInt(dev.channels, 10);
             return Math.max(1, Math.min(8, Number.isNaN(ch) ? 4 : ch));
         }
 
         function getActiveMotorCount() {
             const dev = getPrimaryDeviceByRole("MOTOR");
-            const ch = dev ? parseInt(dev.channels, 10) : 1;
+            if (!dev) return 0;
+            const ch = parseInt(dev.channels, 10);
             return Math.max(1, Math.min(4, Number.isNaN(ch) ? 1 : ch));
         }
 
         function getMotorLabel(chIdx = 1) {
             const dev = getPrimaryDeviceByRole("MOTOR");
-            if (dev && chIdx === 1 && dev.name) return dev.name;
-            if (dev && Array.isArray(dev.labels) && dev.labels[chIdx - 1]) return dev.labels[chIdx - 1];
+            if (!dev) return `No Motor Assigned (${activeUserId})`;
+            if (chIdx === 1 && dev.name) return dev.name;
+            if (Array.isArray(dev.labels) && dev.labels[chIdx - 1]) return dev.labels[chIdx - 1];
             return chIdx === 1 ? "Master Irrigation Motor" : `Motor ${chIdx}`;
         }
 
@@ -2331,6 +2426,9 @@
 
         function buildValveOptionsHtml(selectedVal) {
             const count = getActiveValveCount();
+            if (count === 0) {
+                return `<option value="" disabled selected>No valve device added (${activeUserId})</option>`;
+            }
             const enabledValves = [];
             for (let v = 1; v <= count; v++) {
                 if (isValveEnabled(v)) enabledValves.push(v);
@@ -2977,8 +3075,43 @@
         }
 
         function loadPersistedSchedules() {
+            cyclicPacks = {
+                cyclic1: [
+                    { type: 'VALVE', valveNum: 1, hr: 0, min: 30, enabled: true },
+                    { type: 'OFF_TIMER', hr: 0, min: 5, enabled: true },
+                    { type: 'VALVE', valveNum: 2, hr: 0, min: 30, enabled: true }
+                ],
+                cyclic2: [
+                    { type: 'VALVE', valveNum: 3, hr: 1, min: 0, enabled: true },
+                    { type: 'OFF_TIMER', hr: 0, min: 10, enabled: true },
+                    { type: 'VALVE', valveNum: 4, hr: 0, min: 45, enabled: true }
+                ]
+            };
+            periodicModes = {
+                periodic1: {
+                    enabled: true,
+                    running: false,
+                    repeatConfig: defaultRepeatConfig(),
+                    entries: [
+                        { id: "p1_1", type: "VALVE", date: getTodayISO(), valveNum: 1, onTime: "12:00", durationHr: 1, durationMin: 0, offTime: "13:00", enabled: true },
+                        { id: "p1_2", type: "VALVE", date: getTodayISO(), valveNum: 2, onTime: "13:00", durationHr: 0, durationMin: 30, offTime: "13:30", enabled: true }
+                    ]
+                },
+                periodic2: {
+                    enabled: true,
+                    running: false,
+                    repeatConfig: defaultRepeatConfig(),
+                    entries: [
+                        { id: "p2_1", type: "VALVE", date: getTodayISO(), valveNum: 3, onTime: "23:00", durationHr: 2, durationMin: 0, offTime: "01:00", enabled: true },
+                        { id: "p2_2", type: "VALVE", date: getTodayISO(), valveNum: 4, onTime: "01:00", durationHr: 0, durationMin: 45, offTime: "01:45", enabled: true }
+                    ]
+                }
+            };
+            executedEventTokens = new Set();
+
             try {
-                const savedCyclic = localStorage.getItem(STORAGE_KEY_CYCLIC);
+                let savedCyclic = localStorage.getItem(userScopedKey(STORAGE_KEY_CYCLIC));
+                if (!savedCyclic && activeUserId === "User 1") savedCyclic = localStorage.getItem(STORAGE_KEY_CYCLIC);
                 if (savedCyclic) {
                     const parsed = JSON.parse(savedCyclic);
                     if (parsed.cyclic1) cyclicPacks.cyclic1 = parsed.cyclic1;
@@ -2987,7 +3120,8 @@
             } catch (e) { }
 
             try {
-                const savedPeriodic = localStorage.getItem(STORAGE_KEY_PERIODIC);
+                let savedPeriodic = localStorage.getItem(userScopedKey(STORAGE_KEY_PERIODIC));
+                if (!savedPeriodic && activeUserId === "User 1") savedPeriodic = localStorage.getItem(STORAGE_KEY_PERIODIC);
                 if (savedPeriodic) {
                     const parsed = JSON.parse(savedPeriodic);
                     if (parsed.periodic1) {
@@ -3010,7 +3144,7 @@
             } catch (e) { }
 
             try {
-                const savedGuard = sessionStorage.getItem(STORAGE_KEY_EXEC_GUARD);
+                const savedGuard = sessionStorage.getItem(userScopedKey(STORAGE_KEY_EXEC_GUARD));
                 if (savedGuard) {
                     const arr = JSON.parse(savedGuard);
                     if (Array.isArray(arr)) executedEventTokens = new Set(arr);
@@ -3020,8 +3154,8 @@
 
         function persistSchedules() {
             try {
-                localStorage.setItem(STORAGE_KEY_CYCLIC, JSON.stringify(cyclicPacks));
-                localStorage.setItem(STORAGE_KEY_PERIODIC, JSON.stringify({
+                localStorage.setItem(userScopedKey(STORAGE_KEY_CYCLIC), JSON.stringify(cyclicPacks));
+                localStorage.setItem(userScopedKey(STORAGE_KEY_PERIODIC), JSON.stringify({
                     periodic1: { enabled: periodicModes.periodic1.enabled, running: false, repeatConfig: periodicModes.periodic1.repeatConfig, entries: periodicModes.periodic1.entries },
                     periodic2: { enabled: periodicModes.periodic2.enabled, running: false, repeatConfig: periodicModes.periodic2.repeatConfig, entries: periodicModes.periodic2.entries }
                 }));
@@ -3031,7 +3165,7 @@
         function persistExecutedTokens() {
             try {
                 const list = Array.from(executedEventTokens).slice(-200);
-                sessionStorage.setItem(STORAGE_KEY_EXEC_GUARD, JSON.stringify(list));
+                sessionStorage.setItem(userScopedKey(STORAGE_KEY_EXEC_GUARD), JSON.stringify(list));
             } catch (e) { }
         }
 
@@ -3056,6 +3190,7 @@
                 label
             });
             timelineDirty = true;
+            persistUserLogs();
             const logsModalEl = document.getElementById("logsModal");
             const timelineTabEl = document.getElementById("totalValveLogContent");
             if (selectedLogDateISO === isoKey && logsModalEl && logsModalEl.classList.contains("active") && timelineTabEl && timelineTabEl.style.display !== "none") {
@@ -3086,6 +3221,7 @@
         window.addEventListener("DOMContentLoaded", () => {
             loadManagedDevicesAndModes();
             loadPersistedSchedules();
+            loadUserLogs();
             initClock();
             applyCustomLabelsToDOM();
             updateCyclicSummaries();
@@ -4774,31 +4910,36 @@
             });
 
             systemState.motorSessionStartTimestamp = null;
+            persistUserLogs();
             updateMotorDailyDisplays();
         }
 
         function getMotorSummaryRows() {
             const grouped = {};
+            const allowedAddrs = new Set(managedDevices.filter(d => d.role === "MOTOR").map(d => d.addr));
             const rawList = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
             const fallbackAddr = nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS;
 
             rawList.forEach(item => {
                 const addr = item.addr || fallbackAddr;
+                if (!allowedAddrs.has(addr)) return;
                 const dateISO = (item.ts && item.ts > 0) ? getTodayISO(new Date(item.ts * 1000)) : selectedLogDateISO;
                 const key = `${addr}|${dateISO}`;
                 if (!grouped[key]) grouped[key] = { addr, date: dateISO, totalSec: 0 };
                 grouped[key].totalSec += Math.max(0, parseInt(item.dur, 10) || 0);
             });
 
-            /* Include live/today session runtime for the active motor address */
-            const todayISO = getTodayISO(new Date());
-            const liveTodaySec = getMotorSecondsForISO(todayISO);
-            const todayKey = `${fallbackAddr}|${todayISO}`;
-            if (liveTodaySec > 0 || (nvsMotorLogs.total_sec || 0) > 0) {
-                if (!grouped[todayKey]) {
-                    grouped[todayKey] = { addr: fallbackAddr, date: todayISO, totalSec: Math.max(liveTodaySec, nvsMotorLogs.total_sec || 0) };
-                } else if (liveTodaySec > grouped[todayKey].totalSec) {
-                    grouped[todayKey].totalSec = liveTodaySec;
+            /* Include live/today session runtime only if the motor device is assigned to this user */
+            if (allowedAddrs.has(fallbackAddr)) {
+                const todayISO = getTodayISO(new Date());
+                const liveTodaySec = getMotorSecondsForISO(todayISO);
+                const todayKey = `${fallbackAddr}|${todayISO}`;
+                if (liveTodaySec > 0 || (nvsMotorLogs.total_sec || 0) > 0) {
+                    if (!grouped[todayKey]) {
+                        grouped[todayKey] = { addr: fallbackAddr, date: todayISO, totalSec: Math.max(liveTodaySec, nvsMotorLogs.total_sec || 0) };
+                    } else if (liveTodaySec > grouped[todayKey].totalSec) {
+                        grouped[todayKey].totalSec = liveTodaySec;
+                    }
                 }
             }
 
@@ -4831,39 +4972,42 @@
 
         function downloadLogsCSV() {
             const lines = [];
+            lines.push(`=== USER PROFILE: ${activeUserId} ===`);
             lines.push("=== MOTOR LOG ===");
             lines.push("Motor ESP Address,Date,Total Run Time");
             const motorRows = getMotorSummaryRows();
-            if (motorRows.length === 0) {
-                lines.push(`${ACTIVE_MOTOR_ADDRESS},${selectedLogDateISO},${formatHMS(getMotorSecondsForISO(selectedLogDateISO))}`);
-            } else {
-                motorRows.forEach(r => lines.push(`"${r.addr}","${r.date}","${formatHMS(r.totalSec)}"`));
-            }
+            motorRows.forEach(r => lines.push(`"${r.addr}","${r.date}","${formatHMS(r.totalSec)}"`));
 
             lines.push("");
             lines.push("=== VALVE LOG ===");
             const vCount = getActiveValveCount();
-            const vHeaders = ["Date"];
-            for (let v = 1; v <= vCount; v++) vHeaders.push(`"${getValveLabel(v)}"`);
-            vHeaders.push("Day Total");
-            lines.push(vHeaders.join(","));
-            Object.keys(valveDailyMatrix).forEach(d => {
-                const row = valveDailyMatrix[d];
-                let total = 0;
-                const cols = [`"${d}"`];
-                for (let v = 1; v <= vCount; v++) {
-                    const sec = row[v] || 0;
-                    total += sec;
-                    cols.push(`"${formatHMS(sec)}"`);
-                }
-                cols.push(`"${formatHMS(total)}"`);
-                lines.push(cols.join(","));
-            });
+            if (vCount > 0) {
+                const vHeaders = ["Date"];
+                for (let v = 1; v <= vCount; v++) vHeaders.push(`"${getValveLabel(v)}"`);
+                vHeaders.push("Day Total");
+                lines.push(vHeaders.join(","));
+                Object.keys(valveDailyMatrix).forEach(d => {
+                    const row = valveDailyMatrix[d];
+                    let total = 0;
+                    const cols = [`"${d}"`];
+                    for (let v = 1; v <= vCount; v++) {
+                        const sec = row[v] || 0;
+                        total += sec;
+                        cols.push(`"${formatHMS(sec)}"`);
+                    }
+                    cols.push(`"${formatHMS(total)}"`);
+                    lines.push(cols.join(","));
+                });
+            }
 
             lines.push("");
             lines.push("=== DAILY TIMELINE ===");
             lines.push("Date,Time,Device,Type,Event");
-            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice().sort((a, b) => a.timestamp - b.timestamp);
+            const allowedAddrs = new Set(managedDevices.map(d => d.addr));
+            const dayEvents = (dailyTimelineEvents[selectedLogDateISO] || [])
+                .filter(ev => !ev.deviceAddr || allowedAddrs.has(ev.deviceAddr))
+                .slice()
+                .sort((a, b) => a.timestamp - b.timestamp);
             dayEvents.forEach(ev => {
                 const safeLabel = String(ev.label || "").replace(/"/g, '""');
                 lines.push(`"${selectedLogDateISO}","${ev.timeStr}","${ev.deviceAddr || ''}","${ev.type}","${safeLabel}"`);
@@ -4873,7 +5017,8 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `spd_farm_logs_${selectedLogDateISO}.csv`;
+            const userSlug = activeUserId.toLowerCase().replace(/\s+/g, "_");
+            a.download = `spd_farm_${userSlug}_logs_${selectedLogDateISO}.csv`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -4884,12 +5029,16 @@
             const dateKey = startObj.toLocaleDateString();
             if (!valveDailyMatrix[dateKey]) valveDailyMatrix[dateKey] = {};
             valveDailyMatrix[dateKey][vNum] = (valveDailyMatrix[dateKey][vNum] || 0) + runSec;
+            persistUserLogs();
             renderValveMatrixTable();
         }
 
         function renderValveMatrixTable() {
             const tbody = document.getElementById("valveMatrixTableBody");
             const vCount = getActiveValveCount();
+            if (vCount === 0) {
+                return tbody.innerHTML = `<tr><td colspan="2" style="text-align: center; color: #9ca3af;">No valve device assigned to ${activeUserId}. Add one in Device Manager.</td></tr>`;
+            }
             const dates = Object.keys(valveDailyMatrix);
             if (dates.length === 0) return tbody.innerHTML = `<tr><td colspan="${vCount + 2}" style="text-align: center; color: #9ca3af;">No valve activity recorded yet.</td></tr>`;
 
@@ -4911,7 +5060,8 @@
         function renderDailyTimeline() {
             const container = document.getElementById("dailyTimelineContainer");
             if (!container) return;
-            const rawEvents = (dailyTimelineEvents[selectedLogDateISO] || []).slice();
+            const allowedAddrs = new Set(managedDevices.map(d => d.addr));
+            const rawEvents = (dailyTimelineEvents[selectedLogDateISO] || []).filter(ev => !ev.deviceAddr || allowedAddrs.has(ev.deviceAddr));
             const filtered = selectedLogDeviceFilter === "ALL"
                 ? rawEvents
                 : rawEvents.filter(ev => !ev.deviceAddr || ev.deviceAddr === selectedLogDeviceFilter);

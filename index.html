@@ -2409,6 +2409,8 @@
         }
 
         function getPrimaryDeviceByRole(role) {
+            const simDev = managedDevices.find(d => d.isSimulator || (d.addr && d.addr.startsWith("SIM-")));
+            if (simDev) return simDev;
             return managedDevices.find(d => d.role === role) || managedDevices.find(d => d.role === "COMBINED") || null;
         }
 
@@ -3605,7 +3607,9 @@
                     const vNum = parseInt(match[1]);
                     const state = match[2];
                     const vLabel = getValveLabel(vNum);
-                    const valveDevAddr = getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS;
+                    const valveDevAddr = (topic === MQTT_CONFIG.simStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic)
+                        ? sourceAddr
+                        : (getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS);
                     lastCommandSent.valves[vNum] = state;
 
                     if (state === "ON") {

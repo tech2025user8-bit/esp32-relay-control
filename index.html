@@ -1467,7 +1467,8 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <select id="activeUserSelect" class="btn-header" onchange="switchActiveUser(this.value)" title="Switch Active User" style="cursor: pointer;">
+                    <select id="activeUserSelect" class="btn-header" onchange="switchActiveUser(this.value)"
+                        title="Switch Active User" style="cursor: pointer;">
                         <option value="User 1">👤 User 1</option>
                         <option value="User 2">👤 User 2</option>
                     </select>
@@ -1487,7 +1488,8 @@
         <div class="status-bar" id="onlineDevicesBar">
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
                 <span style="font-weight: 700;">Online Devices:</span>
-                <div id="onlineDevicesStrip" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;"></div>
+                <div id="onlineDevicesStrip" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                </div>
             </div>
         </div>
 
@@ -1897,7 +1899,9 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <a href="wifi_setup.html" target="_blank" class="btn btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-brands fa-bluetooth-b"></i> Wi-Fi BT Setup</a>
+                <a href="wifi_setup.html" target="_blank" class="btn btn-secondary"
+                    style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;"><i
+                        class="fa-brands fa-bluetooth-b"></i> Wi-Fi BT Setup</a>
                 <button class="btn btn-secondary" onclick="closeDeviceManager()">Back</button>
                 <button class="btn btn-primary" onclick="saveDeviceManager()">Save</button>
             </div>
@@ -2053,19 +2057,24 @@
             </div>
             <div class="green-cal-body">
                 <div class="green-cal-nav">
-                    <button type="button" onclick="shiftGreenCalendarMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
+                    <button type="button" onclick="shiftGreenCalendarMonth(-1)"><i
+                            class="fa-solid fa-chevron-left"></i></button>
                     <span id="greenCalMonthLabel">December 2026</span>
-                    <button type="button" onclick="shiftGreenCalendarMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
+                    <button type="button" onclick="shiftGreenCalendarMonth(1)"><i
+                            class="fa-solid fa-chevron-right"></i></button>
                 </div>
                 <div class="green-cal-weekdays">
                     <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
                 </div>
                 <div class="green-cal-grid" id="greenCalGrid"></div>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-                    <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 10px;" onclick="selectGreenCalendarToday()">TODAY</button>
+                    <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 10px;"
+                        onclick="selectGreenCalendarToday()">TODAY</button>
                     <div style="display: flex; gap: 8px;">
-                        <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="closeModal('greenCalendarModal')">CANCEL</button>
-                        <button type="button" class="btn btn-primary" style="font-size: 12px; padding: 6px 14px;" onclick="confirmGreenCalendar()">OK</button>
+                        <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;"
+                            onclick="closeModal('greenCalendarModal')">CANCEL</button>
+                        <button type="button" class="btn btn-primary" style="font-size: 12px; padding: 6px 14px;"
+                            onclick="confirmGreenCalendar()">OK</button>
                     </div>
                 </div>
             </div>
@@ -2085,7 +2094,9 @@
                     <label for="logDatePicker" style="font-size: 12px; font-weight: 700; color: var(--text-muted);">
                         <i class="fa-regular fa-calendar"></i> Date:
                     </label>
-                    <input type="date" id="logDatePicker" class="log-date-input" onclick="event.preventDefault(); openGreenCalendar(this.value, (val) => { this.value = val; onLogDateChange(val); })" onchange="onLogDateChange(this.value)">
+                    <input type="date" id="logDatePicker" class="log-date-input"
+                        onclick="event.preventDefault(); openGreenCalendar(this.value, (val) => { this.value = val; onLogDateChange(val); })"
+                        onchange="onLogDateChange(this.value)">
                     <button class="btn-close back-button" aria-label="Back to dashboard" title="Back"
                         onclick="closeModal('logsModal')"><i class="fa-solid fa-arrow-left"></i></button>
                 </div>
@@ -2126,7 +2137,8 @@
                             </thead>
                             <tbody id="nvsMotorLogTableBody">
                                 <tr>
-                                    <td colspan="3" style="text-align: center; color: #9ca3af;">Waiting for Motor NVS logs...</td>
+                                    <td colspan="3" style="text-align: center; color: #9ca3af;">Waiting for Motor NVS
+                                        logs...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -2166,7 +2178,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-primary" onclick="downloadLogsCSV()"><i class="fa-solid fa-download"></i> Download CSV</button>
+                <button class="btn btn-primary" onclick="downloadLogsCSV()"><i class="fa-solid fa-download"></i>
+                    Download CSV</button>
                 <button class="btn btn-secondary" onclick="closeModal('logsModal')">Close</button>
             </div>
         </div>

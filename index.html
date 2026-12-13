@@ -192,6 +192,30 @@
             color: #059669;
         }
 
+        .online-device-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .online-device-chip.online {
+            background: #d1fae5;
+            color: #059669;
+            border-color: #6ee7b7;
+        }
+
+        .online-device-chip.offline {
+            background: #f3f4f6;
+            color: #6b7280;
+            border-color: #d1d5db;
+        }
+
         /* Motor Card */
         .card {
             background: var(--card-bg);
@@ -1459,10 +1483,12 @@
             </div>
         </header>
 
-        <!-- Connection Status -->
-        <div class="status-bar">
-            <div><span>Broker:</span> <span id="brokerPill" class="status-pill connecting">CONNECTING...</span></div>
-            <div><span>ESP32 Device:</span> <span id="espPill" class="status-pill offline">OFFLINE</span></div>
+        <!-- Online Devices Status Strip -->
+        <div class="status-bar" id="onlineDevicesBar">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
+                <span style="font-weight: 700;">Online Devices:</span>
+                <div id="onlineDevicesStrip" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;"></div>
+            </div>
         </div>
 
         <!-- Master Irrigation Motor Card -->
@@ -2409,6 +2435,92 @@
             renderDailyTimeline();
         }
 
+        function getGlobalValveChannels() {
+            const list = [];
+            let globalIdx = 1;
+            managedDevices.forEach(dev => {
+                const totalCh = Math.max(1, parseInt(dev.channels, 10) || 1);
+                if (dev.role === "VALVE") {
+                    for (let ch = 1; ch <= totalCh; ch++) {
+                        const rawLbl = (Array.isArray(dev.labels) && dev.labels[ch - 1]) ? dev.labels[ch - 1] : null;
+                        const customName = rawLbl || `Valve ${globalIdx}`;
+                        const enabled = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
+                        list.push({
+                            globalNum: globalIdx,
+                            chTag: `CH-${globalIdx}`,
+                            dev,
+                            addr: dev.addr,
+                            localCh: ch,
+                            localValveNum: ch,
+                            name: customName,
+                            displayName: `${customName} (CH-${globalIdx})`,
+                            enabled
+                        });
+                        globalIdx++;
+                    }
+                } else if (dev.role === "COMBINED") {
+                    const vCount = Math.max(1, totalCh - 1);
+                    for (let v = 1; v <= vCount; v++) {
+                        const ch = v + 1;
+                        const rawLbl = (Array.isArray(dev.labels) && dev.labels[ch - 1]) ? dev.labels[ch - 1] : null;
+                        const customName = rawLbl || `Valve ${globalIdx}`;
+                        const enabled = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
+                        list.push({
+                            globalNum: globalIdx,
+                            chTag: `CH-${globalIdx}`,
+                            dev,
+                            addr: dev.addr,
+                            localCh: ch,
+                            localValveNum: v,
+                            name: customName,
+                            displayName: `${customName} (CH-${globalIdx})`,
+                            enabled
+                        });
+                        globalIdx++;
+                    }
+                }
+            });
+            return list;
+        }
+
+        function getGlobalMotorChannels() {
+            const list = [];
+            let globalIdx = 1;
+            managedDevices.forEach(dev => {
+                const totalCh = Math.max(1, parseInt(dev.channels, 10) || 1);
+                if (dev.role === "MOTOR") {
+                    for (let ch = 1; ch <= totalCh; ch++) {
+                        const rawLbl = (Array.isArray(dev.labels) && dev.labels[ch - 1]) ? dev.labels[ch - 1] : null;
+                        const customName = rawLbl || `Motor ${globalIdx}`;
+                        list.push({
+                            globalNum: globalIdx,
+                            chTag: `M-CH-${globalIdx}`,
+                            dev,
+                            addr: dev.addr,
+                            localCh: ch,
+                            name: customName,
+                            displayName: `${customName} (M-CH-${globalIdx})`
+                        });
+                        globalIdx++;
+                    }
+                } else if (dev.role === "COMBINED") {
+                    const rawLbl = (Array.isArray(dev.labels) && dev.labels[0]) ? dev.labels[0] : null;
+                    const customName = rawLbl || `Motor ${globalIdx}`;
+                    list.push({
+                        globalNum: globalIdx,
+                        chTag: `M-CH-${globalIdx}`,
+                        dev,
+                        addr: dev.addr,
+                        localCh: 1,
+                        name: customName,
+                        displayName: `${customName} (M-CH-${globalIdx})`
+                    });
+                    globalIdx++;
+                }
+            });
+            return list;
+        }
+
         function getPrimaryDeviceByRole(role) {
             const simDev = managedDevices.find(d => d.isSimulator || (d.addr && d.addr.startsWith("SIM-")));
             if (simDev) return simDev;
@@ -2420,38 +2532,28 @@
         }
 
         function getActiveValveCount() {
-            const dev = getPrimaryDeviceByRole("VALVE");
-            if (!dev) return 0;
-            const ch = parseInt(dev.channels, 10);
-            if (dev.role === "COMBINED") {
-                return Math.max(1, Math.min(8, (Number.isNaN(ch) ? 5 : ch) - 1));
-            }
-            return Math.max(1, Math.min(8, Number.isNaN(ch) ? 4 : ch));
+            return getGlobalValveChannels().length;
         }
 
         function getActiveMotorCount() {
-            const dev = getPrimaryDeviceByRole("MOTOR");
-            if (!dev) return 0;
-            if (dev.role === "COMBINED") return 1;
-            const ch = parseInt(dev.channels, 10);
-            return Math.max(1, Math.min(4, Number.isNaN(ch) ? 1 : ch));
+            return getGlobalMotorChannels().length;
         }
 
         function getMotorLabel(chIdx = 1) {
-            const dev = getPrimaryDeviceByRole("MOTOR");
-            if (!dev) return `No Motor Assigned (${activeUserId})`;
-            if (chIdx === 1 && dev.name) return dev.name;
-            if (Array.isArray(dev.labels) && dev.labels[chIdx - 1]) return dev.labels[chIdx - 1];
-            return chIdx === 1 ? "Master Irrigation Motor" : `Motor ${chIdx}`;
+            const motors = getGlobalMotorChannels();
+            if (motors.length === 0) return `No Motor Assigned (${activeUserId})`;
+            const entry = motors.find(m => m.globalNum === chIdx) || motors[0];
+            if (chIdx === 1 && entry.dev && entry.dev.name && entry.name === "Motor 1") {
+                return `${entry.dev.name} (${entry.chTag})`;
+            }
+            return entry.displayName;
         }
 
         function getValveLabel(vNum) {
-            const dev = getPrimaryDeviceByRole("VALVE");
-            const idx = getValveChannelIndex(dev, vNum);
-            if (dev && Array.isArray(dev.labels) && dev.labels[idx]) {
-                return dev.labels[idx];
-            }
-            return `Valve ${vNum}`;
+            const valves = getGlobalValveChannels();
+            const entry = valves.find(v => v.globalNum === vNum);
+            if (entry) return entry.displayName;
+            return `Valve ${vNum} (CH-${vNum})`;
         }
 
         function getModeLabel(key) {
@@ -2469,11 +2571,8 @@
         }
 
         function isValveEnabled(vNum) {
-            const dev = getPrimaryDeviceByRole("VALVE");
-            const idx = getValveChannelIndex(dev, vNum);
-            if (dev && Array.isArray(dev.enabled) && typeof dev.enabled[idx] === "boolean") {
-                return dev.enabled[idx];
-            }
+            const entry = getGlobalValveChannels().find(v => v.globalNum === vNum);
+            if (entry) return entry.enabled;
             return true;
         }
 
@@ -2513,16 +2612,13 @@
             const motorWrap = document.getElementById("manualMotorSelectWrapper");
             const motorSel = document.getElementById("manualMotorSelect");
             if (motorWrap && motorSel) {
-                if (mCount > 1) {
+                const motors = getGlobalMotorChannels();
+                if (motors.length > 1) {
                     motorWrap.style.display = "flex";
                     const curM = parseInt(motorSel.value, 10) || 1;
-                    let mHtml = "";
-                    for (let m = 1; m <= mCount; m++) {
-                        const dev = getPrimaryDeviceByRole("MOTOR");
-                        const mLbl = (dev && Array.isArray(dev.labels) && dev.labels[m - 1]) ? dev.labels[m - 1] : `Motor ${m}`;
-                        mHtml += `<option value="${m}" ${curM === m ? "selected" : ""}>${mLbl}</option>`;
-                    }
-                    motorSel.innerHTML = mHtml;
+                    motorSel.innerHTML = motors.map(m =>
+                        `<option value="${m.globalNum}" ${curM === m.globalNum ? "selected" : ""}>${m.displayName}</option>`
+                    ).join("");
                 } else {
                     motorWrap.style.display = "none";
                 }
@@ -2598,6 +2694,7 @@
             setTextIfChanged("settingsDeviceManagerDesc", `${managedDevices.length} device(s) configured • Expand & double-tap to rename`);
 
             syncDynamicChannelUI();
+            renderOnlineDevicesStrip();
 
             if (systemState.activeValve) {
                 setTextIfChanged("fieldValvesLastRunText", `${getValveLabel(systemState.activeValve)} (${systemState.valves[systemState.activeValve]?.lastRun || ''})`);
@@ -2704,8 +2801,10 @@
             const sel = document.getElementById("addDeviceSelect");
             if (!sel) return;
 
-            /* Exclude devices that have already been added to Device Manager */
-            const available = discoveredCatalog.filter(dev => !managedDevices.some(m => m.addr === dev.addr));
+            /* Show ONLY devices that are currently ONLINE and not already added to Device Manager */
+            const available = discoveredCatalog.filter(dev =>
+                !managedDevices.some(m => m.addr === dev.addr) && isDeviceOnline(dev.addr)
+            );
             const matches = available.filter(dev => {
                 if (!q) return true;
                 const hay = `${dev.addr} ${dev.role} ${dev.name}`.toLowerCase();
@@ -2713,11 +2812,11 @@
             });
 
             if (available.length === 0) {
-                sel.innerHTML = `<option value="">All available devices are already added</option>`;
+                sel.innerHTML = `<option value="">No online devices available</option>`;
                 return;
             }
             if (matches.length === 0) {
-                sel.innerHTML = `<option value="">No matching devices found</option>`;
+                sel.innerHTML = `<option value="">No matching online devices found</option>`;
                 return;
             }
 
@@ -2860,15 +2959,24 @@
                 return;
             }
 
+            const globalValves = getGlobalValveChannels();
+            const globalMotors = getGlobalMotorChannels();
+
             container.innerHTML = managedDevices.map(dev => {
                 const expanded = deviceTreeExpanded[dev.addr] !== false;
                 const chCount = Math.max(1, parseInt(dev.channels, 10) || 1);
+                const devOnline = isDeviceOnline(dev.addr);
                 let channelsHtml = "";
                 if (expanded) {
                     for (let ch = 1; ch <= chCount; ch++) {
                         const isMotorCh = dev.role === "MOTOR" || (dev.role === "COMBINED" && ch === 1);
                         const isValveCh = dev.role === "VALVE" || (dev.role === "COMBINED" && ch > 1);
-                        const lbl = (dev.labels && dev.labels[ch - 1]) ? dev.labels[ch - 1] : (isMotorCh ? `Motor ${ch}` : `Valve ${dev.role === "COMBINED" ? (ch - 1) : ch}`);
+                        const gMotor = isMotorCh ? globalMotors.find(m => m.addr === dev.addr && m.localCh === ch) : null;
+                        const gValve = isValveCh ? globalValves.find(v => v.addr === dev.addr && v.localCh === ch) : null;
+                        const chTag = gMotor ? gMotor.chTag : (gValve ? gValve.chTag : `CH-${ch}`);
+                        const lbl = (dev.labels && dev.labels[ch - 1])
+                            ? dev.labels[ch - 1]
+                            : (gMotor ? `Motor ${gMotor.globalNum}` : (gValve ? `Valve ${gValve.globalNum}` : `Channel ${ch}`));
                         const chEnabled = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
                         channelsHtml += `
                           <div class="device-channel-row" style="${!chEnabled ? 'opacity: 0.55; background: #f1f5f9;' : ''}"
@@ -2878,7 +2986,7 @@
                             <span>
                               <i class="fa-solid ${isMotorCh ? 'fa-bolt' : 'fa-faucet-drip'}" style="color: ${isMotorCh ? '#f59e0b' : '#0284c7'}; margin-right: 6px;"></i>
                               <strong class="double-tap-editable">${lbl}</strong>
-                              <span style="font-family: monospace; font-size: 11px; color: var(--text-muted); margin-left: 6px;">CH-${ch}</span>
+                              <span style="font-family: monospace; font-size: 11px; color: var(--text-muted); margin-left: 6px;">${chTag}</span>
                             </span>
                             <div style="display: flex; align-items: center; gap: 8px;" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()">
                               ${isValveCh ? `
@@ -2900,7 +3008,7 @@
                         <button class="device-tree-toggle" onclick="toggleDeviceTreeNode('${dev.addr}')" title="${expanded ? 'Collapse' : 'Expand'}">
                           ${expanded ? '−' : '+'}
                         </button>
-                        <span class="status-pill online" style="font-family: monospace;">${dev.addr}</span>
+                        <span class="status-pill ${devOnline ? 'online' : 'offline'}" style="font-family: monospace;">${dev.addr}</span>
                         <strong class="double-tap-editable"
                                 ondblclick="promptRenameDevice('${dev.addr}')"
                                 ontouchend="handleTreeTouchTap(event, 'dev:${dev.addr}', () => promptRenameDevice('${dev.addr}'))"
@@ -3337,21 +3445,41 @@
         let deviceOnlineByAddr = {};
         let espHealthTimer = null;
 
+        function isDeviceOnline(addr) {
+            if (!addr || !isBrokerConnected) return false;
+            if (deviceOnlineByAddr[addr] !== true) return false;
+            return (Date.now() - (deviceLastSeenByAddr[addr] || 0)) <= ESP_HEARTBEAT_TIMEOUT_MS;
+        }
+
+        function getDeviceRoleIcon(dev) {
+            if (!dev) return "fa-microchip";
+            if (dev.role === "MOTOR") return "fa-bolt";
+            if (dev.role === "VALVE") return "fa-faucet-drip";
+            return "fa-microchip";
+        }
+
+        function renderOnlineDevicesStrip() {
+            const strip = document.getElementById("onlineDevicesStrip");
+            if (!strip) return;
+            const list = (Array.isArray(discoveredCatalog) && discoveredCatalog.length > 0)
+                ? discoveredCatalog
+                : BUILTIN_DEVICE_CATALOG;
+            strip.innerHTML = list.map(dev => {
+                const online = isDeviceOnline(dev.addr);
+                const iconCls = getDeviceRoleIcon(dev);
+                const statusText = online ? "ONLINE" : "OFFLINE";
+                return `<span class="online-device-chip ${online ? 'online' : 'offline'}" data-device-addr="${dev.addr}" title="${dev.addr} (${dev.name}) — ${statusText}">
+                    <i class="fa-solid ${iconCls}"></i>
+                    <span>${dev.addr}</span>
+                </span>`;
+            }).join("");
+        }
+
         function setBrokerBadgeState(state) {
-            const b = document.getElementById("brokerPill");
-            if (!b) return;
             if (state === "connected") {
                 isBrokerConnected = true;
-                b.className = "status-pill connected";
-                b.innerText = "CONNECTED";
-            } else if (state === "connecting") {
-                isBrokerConnected = false;
-                b.className = "status-pill connecting";
-                b.innerText = "CONNECTING...";
             } else {
                 isBrokerConnected = false;
-                b.className = "status-pill offline";
-                b.innerText = "DISCONNECTED";
             }
             refreshEspDeviceBadge();
         }
@@ -3368,24 +3496,12 @@
         }
 
         function refreshEspDeviceBadge() {
-            const e = document.getElementById("espPill");
-            if (!e) return;
-            if (!isBrokerConnected || managedDevices.length === 0) {
-                e.className = "status-pill offline";
-                e.innerText = "OFFLINE";
-                return;
+            renderOnlineDevicesStrip();
+            if (document.getElementById("addDevicePanel")?.style.display !== "none") {
+                filterAvailableDevicesDropdown();
             }
-            const now = Date.now();
-            const anyAlive = managedDevices.some(dev =>
-                deviceOnlineByAddr[dev.addr] === true &&
-                (now - (deviceLastSeenByAddr[dev.addr] || 0)) <= ESP_HEARTBEAT_TIMEOUT_MS
-            );
-            if (anyAlive) {
-                e.className = "status-pill online";
-                e.innerText = "ONLINE";
-            } else {
-                e.className = "status-pill offline";
-                e.innerText = "OFFLINE";
+            if (document.getElementById("deviceManagerModal")?.classList.contains("active")) {
+                renderDeviceTree();
             }
         }
 
@@ -3501,6 +3617,24 @@
         function sendValveCommandDedup(valveNum, state) {
             if (lastCommandSent.valves[valveNum] === state && systemState.valves[valveNum]?.state === (state === "ON" ? "OPEN" : "CLOSED")) return;
             lastCommandSent.valves[valveNum] = state;
+            const entry = getGlobalValveChannels().find(v => v.globalNum === valveNum);
+            if (entry && entry.dev) {
+                const cmd = `VALVE${entry.localValveNum}_${state}`;
+                if (entry.dev.isSimulator || entry.addr.startsWith("SIM-")) {
+                    publishSimCommand(`${entry.addr}:${cmd}`);
+                    return;
+                }
+                if (entry.dev.role === "COMBINED") {
+                    publishCombinedCommand(`${entry.addr}:${cmd}`);
+                    return;
+                }
+                if (mqttClient && mqttClient.isConnected()) {
+                    const msg = new Paho.MQTT.Message(cmd);
+                    msg.destinationName = MQTT_CONFIG.commandTopic;
+                    mqttClient.send(msg);
+                }
+                return;
+            }
             publishCommand(`VALVE${valveNum}_${state}`);
         }
 

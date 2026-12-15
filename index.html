@@ -2021,14 +2021,20 @@
     <div class="modal-overlay" id="clockPickerModal" style="z-index: 1100;">
         <div class="theme-clock-container">
             <div class="theme-clock-header">
-                <div style="font-size: 12px; font-weight: 700; letter-spacing: 0.5px; opacity: 0.9;">SELECT DURATION
+                <div id="clockPickerTitle" style="font-size: 12px; font-weight: 700; letter-spacing: 0.5px; opacity: 0.9;">SELECT DURATION
                     (TYPE OR DIAL)</div>
-                <div class="theme-clock-digital">
+                <div class="theme-clock-digital" style="align-items: center;">
                     <input type="number" min="0" max="23" class="clock-digit-input active" id="clockHrInput"
                         onfocus="switchClockMode('HR')" onchange="handleManualClockInput('HR', this.value)">
                     <span style="font-size: 32px; font-weight: 700;">:</span>
                     <input type="number" min="0" max="59" class="clock-digit-input" id="clockMinInput"
                         onfocus="switchClockMode('MIN')" onchange="handleManualClockInput('MIN', this.value)">
+                    <div id="clockAmPmToggle" style="display: none; flex-direction: column; gap: 4px; margin-left: 8px;">
+                        <button type="button" id="clockAmBtn" onclick="setClockAmPm('AM')"
+                            style="padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.45); font-size: 12px; font-weight: 800; cursor: pointer; background: white; color: #065f46;">AM</button>
+                        <button type="button" id="clockPmBtn" onclick="setClockAmPm('PM')"
+                            style="padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.45); font-size: 12px; font-weight: 800; cursor: pointer; background: rgba(255,255,255,0.18); color: white;">PM</button>
+                    </div>
                 </div>
             </div>
 
@@ -3466,9 +3472,25 @@
 
         function getDeviceRoleIcon(dev) {
             if (!dev) return "fa-microchip";
-            if (dev.role === "MOTOR") return "fa-bolt";
+            if (dev.role === "MOTOR") return "motor-svg";
             if (dev.role === "VALVE") return "fa-faucet-drip";
             return "fa-microchip";
+        }
+
+        function getDeviceRoleIconHtml(dev) {
+            const icon = getDeviceRoleIcon(dev);
+            if (icon === "motor-svg") {
+                return `<svg class="motor-device-svg" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true" style="display:inline-block; vertical-align:middle; flex-shrink:0;">
+                    <rect x="6" y="3" width="8" height="2.5" rx="0.8"/>
+                    <rect x="4" y="6" width="12" height="11" rx="2"/>
+                    <rect x="1.5" y="8.5" width="2.5" height="6" rx="0.8"/>
+                    <rect x="16" y="9.5" width="4.5" height="4" rx="0.8"/>
+                    <rect x="20.5" y="10.5" width="2" height="2" rx="0.5"/>
+                    <rect x="5" y="17.5" width="3" height="2.5" rx="0.6"/>
+                    <rect x="12" y="17.5" width="3" height="2.5" rx="0.6"/>
+                </svg>`;
+            }
+            return `<i class="fa-solid ${icon}"></i>`;
         }
 
         function renderOnlineDevicesStrip() {
@@ -3479,10 +3501,9 @@
                 : BUILTIN_DEVICE_CATALOG;
             strip.innerHTML = list.map(dev => {
                 const online = isDeviceOnline(dev.addr);
-                const iconCls = getDeviceRoleIcon(dev);
                 const statusText = online ? "ONLINE" : "OFFLINE";
-                return `<span class="online-device-chip ${online ? 'online' : 'offline'}" data-device-addr="${dev.addr}" title="${dev.addr} (${dev.name}) — ${statusText}">
-                    <i class="fa-solid ${iconCls}"></i>
+                return `<span class="online-device-chip ${online ? 'online' : 'offline'}" data-device-addr="${dev.addr}" data-device-role="${dev.role || ''}" title="${dev.addr} (${dev.name}) — ${statusText}">
+                    ${getDeviceRoleIconHtml(dev)}
                     <span>${dev.addr}</span>
                 </span>`;
             }).join("");
@@ -3627,8 +3648,8 @@
             }
         }
 
-        function sendValveCommandDedup(valveNum, state) {
-            if (lastCommandSent.valves[valveNum] === state && systemState.valves[valveNum]?.state === (state === "ON" ? "OPEN" : "CLOSED")) return;
+        function sendValveCommandDedup(valveNum, state, force = false) {
+            if (!force && lastCommandSent.valves[valveNum] === state && systemState.valves[valveNum]?.state === (state === "ON" ? "OPEN" : "CLOSED")) return;
             lastCommandSent.valves[valveNum] = state;
             const entry = getGlobalValveChannels().find(v => v.globalNum === valveNum);
             if (entry && entry.dev) {
@@ -3642,7 +3663,8 @@
                     return;
                 }
                 if (mqttClient && mqttClient.isConnected()) {
-                    const msg = new Paho.MQTT.Message(cmd);
+                    const outPayload = (entry.addr && entry.addr.startsWith("VLV-")) ? `${entry.addr}:${cmd}` : cmd;
+                    const msg = new Paho.MQTT.Message(outPayload);
                     msg.destinationName = MQTT_CONFIG.commandTopic;
                     mqttClient.send(msg);
                 }
@@ -3752,12 +3774,15 @@
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
                 if (match) {
-                    const vNum = parseInt(match[1]);
+                    const localVNum = parseInt(match[1], 10);
+                    const mappedEntry = getGlobalValveChannels().find(v => v.addr === sourceAddr && v.localValveNum === localVNum);
+                    const vNum = mappedEntry ? mappedEntry.globalNum : localVNum;
                     const state = match[2];
                     const vLabel = getValveLabel(vNum);
                     const valveDevAddr = (topic === MQTT_CONFIG.simStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic)
                         ? sourceAddr
                         : (getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS);
+                    if (!systemState.valves[vNum]) systemState.valves[vNum] = { state: "CLOSED" };
                     lastCommandSent.valves[vNum] = state;
 
                     if (state === "ON") {
@@ -3909,11 +3934,11 @@
                 systemState.transitionValves = { oldV, newV: newValveNum };
                 renderActiveValveDisplay();
                 sendMotorCommandDedup("ON", motorDurationSec);
-                sendValveCommandDedup(newValveNum, "ON");
+                sendValveCommandDedup(newValveNum, "ON", true);
 
                 transitionTimerHandle = setTimeout(() => {
                     oldValves.forEach(v => {
-                        sendValveCommandDedup(v, "OFF");
+                        sendValveCommandDedup(v, "OFF", true);
                         if (systemState.valves[v]) systemState.valves[v].state = "CLOSED";
                     });
                     systemState.transitionValves = null;
@@ -3924,7 +3949,7 @@
             } else {
                 systemState.transitionValves = null;
                 sendMotorCommandDedup("ON", motorDurationSec);
-                sendValveCommandDedup(newValveNum, "ON");
+                sendValveCommandDedup(newValveNum, "ON", true);
                 renderActiveValveDisplay();
                 if (callback) callback();
             }
@@ -4425,7 +4450,7 @@
                 </div>
                 <div>
                   <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Time (AM/PM)</label>
-                  ${build12hTimeControlHtml('repeatAnchorTime', rc.anchorTime, "applyPeriodic12hSelect('repeatAnchorTime', 'repeat', null, 'anchorTime')")}
+                  <input type="text" readonly class="form-control" style="cursor: pointer; font-weight: 700;" value="${to12HourParts(rc.anchorTime).formatted}" onclick="openTimeDialer('${rc.anchorTime}', (v) => updatePeriodicRepeatField('anchorTime', v))">
                 </div>
               </div>
               <div class="periodic-entry-times">
@@ -4525,14 +4550,14 @@
               </div>
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">ON / Start Time (AM/PM)</label>
-                ${build12hTimeControlHtml(`pOn_${entry.id}`, entry.onTime, `applyPeriodic12hSelect('pOn_${entry.id}', 'entry', '${entry.id}', 'onTime')`)}
+                <input type="text" readonly class="form-control" style="cursor: pointer; font-weight: 700;" value="${to12HourParts(entry.onTime).formatted}" onclick="openTimeDialer('${entry.onTime}', (v) => updatePeriodicEntryField('${entry.id}', 'onTime', v))">
               </div>
             </div>
 
             <div class="periodic-entry-times" style="grid-template-columns: 1fr 1fr 1fr;">
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">OFF / End Time (AM/PM)</label>
-                ${build12hTimeControlHtml(`pOff_${entry.id}`, entry.offTime || win.offTime, `applyPeriodic12hSelect('pOff_${entry.id}', 'entry', '${entry.id}', 'offTime')`)}
+                <input type="text" readonly class="form-control" style="cursor: pointer; font-weight: 700;" value="${to12HourParts(entry.offTime || win.offTime).formatted}" onclick="openTimeDialer('${entry.offTime || win.offTime}', (v) => updatePeriodicEntryField('${entry.id}', 'offTime', v))">
               </div>
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">Duration (Hours)</label>
@@ -5107,6 +5132,19 @@
         }
 
         /* RADIAL CLOCK PICKER + MANUAL INPUT */
+        function setClockAmPm(ampm) {
+            tempPicker.ampm = ampm === "PM" ? "PM" : "AM";
+            const amBtn = document.getElementById("clockAmBtn");
+            const pmBtn = document.getElementById("clockPmBtn");
+            if (amBtn && pmBtn) {
+                const isAm = tempPicker.ampm === "AM";
+                amBtn.style.background = isAm ? "white" : "rgba(255,255,255,0.18)";
+                amBtn.style.color = isAm ? "#065f46" : "white";
+                pmBtn.style.background = !isAm ? "white" : "rgba(255,255,255,0.18)";
+                pmBtn.style.color = !isAm ? "#065f46" : "white";
+            }
+        }
+
         function openClockPicker(targetObj) {
             activeClockTarget = targetObj;
             if (targetObj === 'manualTimer') {
@@ -5114,15 +5152,36 @@
             } else {
                 tempPicker = { hr: targetObj.hr, min: targetObj.min };
             }
+            const titleEl = document.getElementById("clockPickerTitle");
+            if (titleEl) titleEl.innerText = "SELECT DURATION (TYPE OR DIAL)";
+            const toggleEl = document.getElementById("clockAmPmToggle");
+            if (toggleEl) toggleEl.style.display = "none";
+            const hrInput = document.getElementById("clockHrInput");
+            if (hrInput) { hrInput.min = "0"; hrInput.max = "23"; }
             switchClockMode('HR');
             openModal('clockPickerModal');
         }
 
         function handleManualClockInput(type, val) {
-            let num = parseInt(val) || 0;
+            let num = parseInt(val, 10) || 0;
             if (type === 'HR') {
-                num = Math.max(0, Math.min(23, num));
-                tempPicker.hr = num;
+                if (activeClockTarget === 'timeInput') {
+                    if (num === 0) {
+                        num = 12;
+                        setClockAmPm('AM');
+                    } else if (num >= 13 && num <= 23) {
+                        num = num - 12;
+                        setClockAmPm('PM');
+                    } else {
+                        num = Math.max(1, Math.min(12, num));
+                    }
+                    tempPicker.hr = num;
+                    const hrEl = document.getElementById("clockHrInput");
+                    if (hrEl) hrEl.value = String(num).padStart(2, '0');
+                } else {
+                    num = Math.max(0, Math.min(23, num));
+                    tempPicker.hr = num;
+                }
             } else {
                 num = Math.max(0, Math.min(59, num));
                 tempPicker.min = num;
@@ -5196,23 +5255,31 @@
         let timeDialerConfirmCallback = null;
 
         function openTimeDialer(hhmm, onConfirm) {
-            const parts = (hhmm || "08:00").split(":");
+            const p = to12HourParts(hhmm || "08:00");
             tempPicker = {
-                hr: Math.max(0, Math.min(23, parseInt(parts[0], 10) || 0)),
-                min: Math.max(0, Math.min(59, parseInt(parts[1], 10) || 0))
+                hr: p.hour12,
+                min: p.minute,
+                ampm: p.ampm
             };
             activeClockTarget = "timeInput";
             timeDialerConfirmCallback = typeof onConfirm === "function" ? onConfirm : null;
+            const titleEl = document.getElementById("clockPickerTitle");
+            if (titleEl) titleEl.innerText = "SELECT TIME (TYPE OR DIAL)";
+            const toggleEl = document.getElementById("clockAmPmToggle");
+            if (toggleEl) toggleEl.style.display = "inline-flex";
+            const hrInput = document.getElementById("clockHrInput");
+            if (hrInput) { hrInput.min = "1"; hrInput.max = "12"; }
+            setClockAmPm(p.ampm);
             switchClockMode('HR');
             openModal('clockPickerModal');
         }
 
         function confirmClockPicker() {
             if (activeClockTarget === 'manualTimer') {
-                manualTimer = { ...tempPicker };
+                manualTimer = { hr: tempPicker.hr, min: tempPicker.min };
                 document.getElementById("manualTimerText").innerText = `${String(manualTimer.hr).padStart(2, '0')} Hours : ${String(manualTimer.min).padStart(2, '0')} Mins`;
             } else if (activeClockTarget === 'timeInput') {
-                const hhmm = `${String(tempPicker.hr).padStart(2, '0')}:${String(tempPicker.min).padStart(2, '0')}`;
+                const hhmm = from12HourParts(tempPicker.hr, tempPicker.min, tempPicker.ampm || "AM");
                 if (timeDialerConfirmCallback) timeDialerConfirmCallback(hhmm);
                 timeDialerConfirmCallback = null;
             } else if (typeof activeClockTarget === 'object') {
@@ -5317,7 +5384,7 @@
             sendMotorCommandDedup("ON", totalSec);
             switchActiveValveInterlocked(vNum, () => {
                 startCountdownTimer(totalSec, () => triggerMotorShutdown());
-            });
+            }, totalSec);
         }
 
         /* Continuous Cyclic Loop Execution Engine */
@@ -5344,7 +5411,7 @@
                 sendMotorCommandDedup("ON", durationSec);
                 switchActiveValveInterlocked(currentItem.valveNum, () => {
                     startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
-                });
+                }, durationSec);
             } else {
                 closeActiveValveWithHydraulicSafety(() => {
                     systemState.activeValve = null;
@@ -5390,7 +5457,10 @@
             }
             stopAllPeriodicModes(false);
 
-            [1, 2, 3, 4].forEach(v => sendValveCommandDedup(v, "OFF"));
+            const maxV = Math.max(4, getActiveValveCount());
+            for (let v = 1; v <= maxV; v++) {
+                sendValveCommandDedup(v, "OFF", true);
+            }
             sendMotorCommandDedup("OFF");
 
             systemState.activeValve = null;

@@ -4310,8 +4310,7 @@
                 return { code: "scheduled", label: "WAITING WINDOW" };
             }
 
-            const evalEntry = (rw.enabled && rw.active) ? { ...entry, date: getTodayISO(new Date(nowMs)) } : entry;
-            const { startTs, endTs } = getEntryWindowTimestamps(evalEntry);
+            const { startTs, endTs } = resolvePeriodicEvalWindow(entry, rw, getTodayISO(new Date(nowMs)), nowMs);
             if (nowMs >= startTs && nowMs < endTs) {
                 return mode.running ? { code: "active", label: "ACTIVE" } : { code: "scheduled", label: "SCHEDULED" };
             }
@@ -4326,6 +4325,65 @@
             setTextIfChanged("periodicEditorTitle", `Configure ${getModeLabel(modeKey)}`);
             renderPeriodicEditor();
             openModal('periodicEditorModal');
+        }
+
+        function to12HourParts(hhmm) {
+            const parts = (hhmm || "08:00").split(":");
+            const h24 = Math.max(0, Math.min(23, parseInt(parts[0], 10) || 0));
+            const min = Math.max(0, Math.min(59, parseInt(parts[1], 10) || 0));
+            const ampm = h24 >= 12 ? "PM" : "AM";
+            const h12 = (h24 % 12 === 0) ? 12 : (h24 % 12);
+            return {
+                h12,
+                min,
+                ampm,
+                formatted: `${String(h12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${ampm}`
+            };
+        }
+
+        function from12HourParts(h12, min, ampm) {
+            let h = Math.max(1, Math.min(12, parseInt(h12, 10) || 12));
+            const m = Math.max(0, Math.min(59, parseInt(min, 10) || 0));
+            const isPm = String(ampm || "AM").toUpperCase() === "PM";
+            if (h === 12) {
+                h = isPm ? 12 : 0;
+            } else if (isPm) {
+                h += 12;
+            }
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        function build12hTimeControlHtml(prefixId, hhmm, onChangeExpr) {
+            const p = to12HourParts(hhmm);
+            const hOpts = Array.from({ length: 12 }, (_, i) => {
+                const hv = i + 1;
+                return `<option value="${hv}" ${p.h12 === hv ? 'selected' : ''}>${String(hv).padStart(2, '0')}</option>`;
+            }).join('');
+            const mOpts = Array.from({ length: 60 }, (_, m) =>
+                `<option value="${m}" ${p.min === m ? 'selected' : ''}>${String(m).padStart(2, '0')}</option>`
+            ).join('');
+            return `
+              <div style="display: flex; gap: 4px; align-items: center;">
+                <select id="${prefixId}_hr" class="form-control" style="padding: 6px 4px;" onchange="${onChangeExpr}">${hOpts}</select>
+                <span style="font-weight: 700;">:</span>
+                <select id="${prefixId}_min" class="form-control" style="padding: 6px 4px;" onchange="${onChangeExpr}">${mOpts}</select>
+                <select id="${prefixId}_ampm" class="form-control" style="padding: 6px 4px; font-weight: 700;" onchange="${onChangeExpr}">
+                  <option value="AM" ${p.ampm === 'AM' ? 'selected' : ''}>AM</option>
+                  <option value="PM" ${p.ampm === 'PM' ? 'selected' : ''}>PM</option>
+                </select>
+              </div>`;
+        }
+
+        function applyPeriodic12hSelect(prefixId, targetType, entryId, field) {
+            const hr = document.getElementById(`${prefixId}_hr`)?.value;
+            const min = document.getElementById(`${prefixId}_min`)?.value;
+            const ampm = document.getElementById(`${prefixId}_ampm`)?.value;
+            const val24 = from12HourParts(hr, min, ampm);
+            if (targetType === 'repeat') {
+                updatePeriodicRepeatField(field, val24);
+            } else {
+                updatePeriodicEntryField(entryId, field, val24);
+            }
         }
 
         function updatePeriodicRepeatField(field, value) {
@@ -4366,8 +4424,8 @@
                   <input type="date" class="form-control" value="${rc.anchorDate}" onclick="event.preventDefault(); openGreenCalendar('${rc.anchorDate}', (v) => updatePeriodicRepeatField('anchorDate', v))" onchange="updatePeriodicRepeatField('anchorDate', this.value)">
                 </div>
                 <div>
-                  <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Time</label>
-                  <input type="time" class="form-control" value="${rc.anchorTime}" onclick="event.preventDefault(); openTimeDialer('${rc.anchorTime}', (v) => updatePeriodicRepeatField('anchorTime', v))" onchange="updatePeriodicRepeatField('anchorTime', this.value)">
+                  <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">Start Time (AM/PM)</label>
+                  ${build12hTimeControlHtml('repeatAnchorTime', rc.anchorTime, "applyPeriodic12hSelect('repeatAnchorTime', 'repeat', null, 'anchorTime')")}
                 </div>
               </div>
               <div class="periodic-entry-times">
@@ -4466,15 +4524,15 @@
                 <input type="date" class="form-control" value="${entry.date}" onclick="event.preventDefault(); openGreenCalendar('${entry.date}', (v) => updatePeriodicEntryField('${entry.id}', 'date', v))" onchange="updatePeriodicEntryField('${entry.id}', 'date', this.value)">
               </div>
               <div>
-                <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">ON / Start Time</label>
-                <input type="time" class="form-control" value="${entry.onTime}" onclick="event.preventDefault(); openTimeDialer('${entry.onTime}', (v) => updatePeriodicEntryField('${entry.id}', 'onTime', v))" onchange="updatePeriodicEntryField('${entry.id}', 'onTime', this.value)">
+                <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">ON / Start Time (AM/PM)</label>
+                ${build12hTimeControlHtml(`pOn_${entry.id}`, entry.onTime, `applyPeriodic12hSelect('pOn_${entry.id}', 'entry', '${entry.id}', 'onTime')`)}
               </div>
             </div>
 
             <div class="periodic-entry-times" style="grid-template-columns: 1fr 1fr 1fr;">
               <div>
-                <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">OFF / End Time</label>
-                <input type="time" class="form-control" value="${entry.offTime || win.offTime}" onclick="event.preventDefault(); openTimeDialer('${entry.offTime || win.offTime}', (v) => updatePeriodicEntryField('${entry.id}', 'offTime', v))" onchange="updatePeriodicEntryField('${entry.id}', 'offTime', this.value)">
+                <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">OFF / End Time (AM/PM)</label>
+                ${build12hTimeControlHtml(`pOff_${entry.id}`, entry.offTime || win.offTime, `applyPeriodic12hSelect('pOff_${entry.id}', 'entry', '${entry.id}', 'offTime')`)}
               </div>
               <div>
                 <label style="font-size: 11px; font-weight: 700; color: #0284c7; display: block; margin-bottom: 4px;">Duration (Hours)</label>
@@ -4487,7 +4545,7 @@
             </div>
 
             <div class="periodic-off-preview">
-              <span><i class="fa-solid fa-power-off" style="color: #dc2626;"></i> Auto OFF Time: <strong style="font-family: monospace;">${entry.offTime || win.offTime}</strong> (${offDate})</span>
+              <span><i class="fa-solid fa-power-off" style="color: #dc2626;"></i> Auto OFF Time: <strong style="font-family: monospace;">${to12HourParts(entry.offTime || win.offTime).formatted}</strong> (${offDate})</span>
               <span style="font-family: monospace; font-size: 11px; color: #047857;">Seq #${idx + 1} • Dur: ${entry.durationHr}h ${entry.durationMin}m</span>
             </div>
           </div>
@@ -4768,9 +4826,20 @@
             updateSettingsDescriptions();
         }
 
+        function clearPeriodicTokensForMode(modeKey) {
+            const prefix = `${modeKey}:`;
+            for (const tok of Array.from(executedEventTokens)) {
+                if (tok.startsWith(prefix)) {
+                    executedEventTokens.delete(tok);
+                }
+            }
+            persistExecutedTokens();
+        }
+
         function savePeriodicEditorSettings() {
             const mode = periodicModes[activePeriodicKey];
             recalculatePeriodicChain(activePeriodicKey, 0);
+            clearPeriodicTokensForMode(activePeriodicKey);
             if (mode) {
                 mode.running = !!mode.enabled;
                 if (mode.running) {
@@ -4851,6 +4920,7 @@
             const mode = periodicModes[modeKey];
             const wasRunning = mode.running;
             mode.running = false;
+            clearPeriodicTokensForMode(modeKey);
             persistSchedules();
 
             if (wasRunning) {
@@ -4888,7 +4958,7 @@
               <div>
                 <h3 style="font-size: 15px; font-weight: 700;">${title}</h3>
                 <p style="font-size: 12px; color: var(--text-muted);">
-                  ${mode.running ? (activeEntry ? `Running ${activeEntry.type === 'OFF_TIMER' ? 'OFF TIME Rest' : getValveLabel(activeEntry.valveNum)} (${activeEntry.date} ${activeEntry.onTime}–${activeEntry.offTime})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled')}
+                  ${mode.running ? (activeEntry ? `Running ${activeEntry.type === 'OFF_TIMER' ? 'OFF TIME Rest' : getValveLabel(activeEntry.valveNum)} (${activeEntry.date} ${to12HourParts(activeEntry.onTime).formatted}–${to12HourParts(activeEntry.offTime).formatted})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled')}
                 </p>
               </div>
               <div style="display: flex; gap: 8px;">
@@ -4951,6 +5021,7 @@
 
                 const list = mode.entries || [];
                 const activeValveEntries = [];
+                const expiredValveEntries = [];
                 let activeEndTs = 0;
                 let inOffTimer = false;
 
@@ -4994,12 +5065,24 @@
                         }
                     } else if (nowMs >= endTs) {
                         if (entry.type !== 'OFF_TIMER' && !executedEventTokens.has(offToken) && executedEventTokens.has(onToken)) {
-                            executedEventTokens.add(offToken);
-                            persistExecutedTokens();
-                            sendValveCommandDedup(entry.valveNum, "OFF");
-                            if (systemState.valves[entry.valveNum]) systemState.valves[entry.valveNum].state = "CLOSED";
+                            expiredValveEntries.push({ entry, offToken });
                         }
                     }
+                }
+
+                /* Only close expired entries immediately when no new valve is taking over with 5s hydraulic overlap */
+                if (inOffTimer || activeValveEntries.length === 0) {
+                    for (const item of expiredValveEntries) {
+                        executedEventTokens.add(item.offToken);
+                        persistExecutedTokens();
+                        sendValveCommandDedup(item.entry.valveNum, "OFF");
+                        if (systemState.valves[item.entry.valveNum]) systemState.valves[item.entry.valveNum].state = "CLOSED";
+                    }
+                } else {
+                    for (const item of expiredValveEntries) {
+                        executedEventTokens.add(item.offToken);
+                    }
+                    if (expiredValveEntries.length > 0) persistExecutedTokens();
                 }
 
                 const shouldRest = inOffTimer || activeValveEntries.length === 0;

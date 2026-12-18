@@ -772,8 +772,19 @@
         }
 
         .dynamic-item-card.dragging {
-            opacity: 0.4;
-            border: 2px dashed var(--accent-green);
+            opacity: 0.45;
+            box-shadow: inset 0 0 0 2px var(--accent-green);
+            transform: scale(0.985);
+        }
+
+        .dynamic-item-card.drag-target-over {
+            border-color: var(--accent-green);
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+            transform: translateY(-2px);
+        }
+
+        .is-dragging-cyclic .dynamic-item-card * {
+            pointer-events: none;
         }
 
         .dynamic-item-card.off-timer-card {
@@ -788,6 +799,7 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            touch-action: none;
         }
 
         /* Enable/Disable Toggle Switch */
@@ -916,7 +928,8 @@
 
         .periodic-entry-card.dragging {
             opacity: 0.45;
-            border: 2px dashed var(--accent-green);
+            box-shadow: inset 0 0 0 2px var(--accent-green);
+            transform: scale(0.985);
         }
 
         .periodic-entry-card.disabled-card {
@@ -2180,6 +2193,11 @@
                     <input type="date" id="logDatePicker" class="log-date-input"
                         onclick="event.preventDefault(); openGreenCalendar(this.value, (val) => { this.value = val; onLogDateChange(val); })"
                         onchange="onLogDateChange(this.value)">
+                    <button class="btn btn-primary" id="topRightDownloadLogsBtn"
+                        style="padding: 6px 12px; font-size: 12px; white-space: nowrap;"
+                        onclick="downloadLogsCSV()" title="Download Logs (CSV)">
+                        <i class="fa-solid fa-download"></i> Download Logs
+                    </button>
                     <button class="btn-close back-button" aria-label="Back to dashboard" title="Back"
                         onclick="closeModal('logsModal')"><i class="fa-solid fa-arrow-left"></i></button>
                 </div>
@@ -3519,6 +3537,7 @@
         let dragSrcIndex = null;
         let periodicDragSrcIndex = null;
         let lastActiveValveRenderKey = null;
+        let lastOnlineStripKey = null;
         let lastMotorUIKey = null;
         let timelineDirty = true;
         let transitionTimerHandle = null;
@@ -3668,12 +3687,28 @@
             return `${h}h ${m}m ${s}s`;
         }
 
+        function formatTimerSec(sec) {
+            const total = Math.max(0, parseInt(sec, 10) || 0);
+            const h = Math.floor(total / 3600);
+            const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+            const s = String(total % 60).padStart(2, '0');
+            return h > 0 ? `${String(h).padStart(2, '0')}:${m}:${s}` : `${m}:${s}`;
+        }
+
         function addTimelineEvent(dateObj, type, label, deviceAddr = null) {
             const isoKey = getTodayISO(dateObj);
             const resolvedAddr = deviceAddr || (type === "MOTOR" ? (getPrimaryDeviceByRole("MOTOR")?.addr || ACTIVE_MOTOR_ADDRESS) : (getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS));
             if (!dailyTimelineEvents[isoKey]) dailyTimelineEvents[isoKey] = [];
-            dailyTimelineEvents[isoKey].push({
-                timestamp: dateObj.getTime(),
+            const list = dailyTimelineEvents[isoKey];
+            const nowTs = dateObj.getTime();
+            if (list.length > 0) {
+                const last = list[list.length - 1];
+                if (last.type === type && last.deviceAddr === resolvedAddr && last.label === label && Math.abs(nowTs - last.timestamp) < 5000) {
+                    return;
+                }
+            }
+            list.push({
+                timestamp: nowTs,
                 hour: dateObj.getHours(),
                 timeStr: dateObj.toTimeString().split(' ')[0],
                 type,
@@ -3799,6 +3834,9 @@
             const list = (Array.isArray(discoveredCatalog) && discoveredCatalog.length > 0)
                 ? discoveredCatalog
                 : BUILTIN_DEVICE_CATALOG;
+            const key = list.map(dev => `${dev.addr}:${dev.role || ''}:${isDeviceOnline(dev.addr) ? 1 : 0}`).join('|');
+            if (lastOnlineStripKey === key) return;
+            lastOnlineStripKey = key;
             strip.innerHTML = list.map(dev => {
                 const online = isDeviceOnline(dev.addr);
                 const statusText = online ? "ONLINE" : "OFFLINE";
@@ -3956,10 +3994,17 @@
         function sendMotorCommandDedup(state, durationSec = 0) {
             if (lastCommandSent.motor === state && systemState.motorState === state && durationSec <= 0) return;
             lastCommandSent.motor = state;
+            let motorAddr = null;
+            if (systemState.activeValve) {
+                const entry = getGlobalValveChannels().find(v => v.globalNum === systemState.activeValve);
+                if (entry && entry.dev && (entry.dev.role === "COMBINED" || entry.dev.isSimulator || entry.addr.startsWith("SIM-") || entry.addr.startsWith("CMB-"))) {
+                    motorAddr = entry.addr;
+                }
+            }
             if (state === "ON") {
-                publishMotorCommand(durationSec > 0 ? `MOTOR_ON:${Math.floor(durationSec)}` : "MOTOR_ON");
+                publishMotorCommand(durationSec > 0 ? `MOTOR_ON:${Math.floor(durationSec)}` : "MOTOR_ON", motorAddr);
             } else {
-                publishMotorCommand("MOTOR_OFF");
+                publishMotorCommand("MOTOR_OFF", motorAddr);
             }
         }
 
@@ -4058,10 +4103,15 @@
 
             if (payload.startsWith("MOTOR_REM:")) {
                 const remSec = parseInt(payload.split(":")[1], 10);
-                if (!Number.isNaN(remSec) && systemState.motorState === "ON" && !mainCountdownInterval) {
-                    const m = Math.floor(remSec / 60).toString().padStart(2, '0');
-                    const s = (remSec % 60).toString().padStart(2, '0');
-                    document.getElementById("motorRemainingTime").innerText = `${m}:${s}`;
+                if (!Number.isNaN(remSec)) {
+                    systemState.lastRemainingSec = remSec;
+                    if (systemState.motorState === "ON" || remSec > 0) {
+                        const formatted = formatTimerSec(remSec);
+                        if (!mainCountdownInterval) {
+                            setTextIfChanged("motorRemainingTime", formatted);
+                        }
+                        setTextIfChanged("activeValveRemainingText", formatted);
+                    }
                 }
                 return;
             }
@@ -4072,23 +4122,30 @@
             }
 
             if (payload === "MOTOR_ON") {
+                const wasOn = systemState.motorState === "ON";
                 lastCommandSent.motor = "ON";
-                if (systemState.motorState !== "ON" && !systemState.motorSessionStartTimestamp) {
+                if (!wasOn && !systemState.motorSessionStartTimestamp) {
                     systemState.motorSessionStartTimestamp = nowObj;
                 }
                 systemState.motorState = "ON";
-                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned ON`, sourceMotorAddr);
+                if (!wasOn) {
+                    addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned ON`, sourceMotorAddr);
+                }
                 updateMotorUI(true);
             } else if (payload === "MOTOR_OFF") {
+                const wasOn = systemState.motorState === "ON";
                 lastCommandSent.motor = "OFF";
-                if (systemState.motorState === "ON" && systemState.motorSessionStartTimestamp) {
+                if (wasOn && systemState.motorSessionStartTimestamp) {
                     const runSec = Math.max(0, Math.round((nowObj - systemState.motorSessionStartTimestamp) / 1000));
                     const sessionISO = getTodayISO(systemState.motorSessionStartTimestamp);
                     dailyMotorSeconds[sessionISO] = (dailyMotorSeconds[sessionISO] || 0) + runSec;
                     systemState.motorSessionStartTimestamp = null;
                 }
                 systemState.motorState = "OFF";
-                addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`, sourceMotorAddr);
+                systemState.lastRemainingSec = 0;
+                if (wasOn) {
+                    addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`, sourceMotorAddr);
+                }
                 updateMotorUI(false);
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
@@ -4102,20 +4159,23 @@
                         ? sourceAddr
                         : (getPrimaryDeviceByRole("VALVE")?.addr || ACTIVE_VALVE_ADDRESS);
                     if (!systemState.valves[vNum]) systemState.valves[vNum] = { state: "CLOSED" };
+                    const prevValveState = systemState.valves[vNum].state;
                     lastCommandSent.valves[vNum] = state;
 
                     if (state === "ON") {
                         systemState.valves[vNum].state = "OPEN";
-                        systemState.valves[vNum].startTime = nowObj;
+                        if (prevValveState !== "OPEN") {
+                            systemState.valves[vNum].startTime = nowObj;
+                            addTimelineEvent(nowObj, "VALVE", `${vLabel} OPENED`, valveDevAddr);
+                        }
                         systemState.activeValve = vNum;
                         systemState.valves[vNum].lastRun = timeNow;
                         systemState.fieldValvesLastRun = `${vLabel} (${timeNow})`;
-                        document.getElementById("fieldValvesLastRunText").innerText = systemState.fieldValvesLastRun;
+                        setTextIfChanged("fieldValvesLastRunText", systemState.fieldValvesLastRun);
                         const lastEl = document.getElementById(`modalVLast${vNum}`);
                         const logEl = document.getElementById(`modalVLog${vNum}`);
                         if (lastEl) lastEl.innerText = timeNow;
                         if (logEl) logEl.innerText = `Opened at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `${vLabel} OPENED`, valveDevAddr);
                     } else {
                         systemState.valves[vNum].state = "CLOSED";
                         if (systemState.valves[vNum].startTime) {
@@ -4126,7 +4186,9 @@
                         if (systemState.activeValve === vNum) systemState.activeValve = null;
                         const logEl = document.getElementById(`modalVLog${vNum}`);
                         if (logEl) logEl.innerText = `Closed at ${timeNow}`;
-                        addTimelineEvent(nowObj, "VALVE", `${vLabel} CLOSED`, valveDevAddr);
+                        if (prevValveState === "OPEN") {
+                            addTimelineEvent(nowObj, "VALVE", `${vLabel} CLOSED`, valveDevAddr);
+                        }
                     }
                     renderActiveValveDisplay();
                     updateModalValveBadges(vNum);
@@ -4159,6 +4221,7 @@
                 const key = `O:${activeV}:${getValveLabel(activeV)}`;
                 if (lastActiveValveRenderKey === key) return;
                 lastActiveValveRenderKey = key;
+                const initRem = (systemState.lastRemainingSec > 0) ? formatTimerSec(systemState.lastRemainingSec) : "00:00";
                 container.innerHTML = `
           <div class="active-valve-container">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -4167,7 +4230,7 @@
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted);">
               <span>Remaining Run Time:</span>
-              <span id="activeValveRemainingText" style="font-weight: 700; color: #047857; font-family: monospace;">00:00</span>
+              <span id="activeValveRemainingText" style="font-weight: 700; color: #047857; font-family: monospace;">${initRem}</span>
             </div>
           </div>`;
             } else {
@@ -4252,14 +4315,15 @@
             if (oldV) {
                 systemState.transitionValves = { oldV, newV: newValveNum };
                 renderActiveValveDisplay();
-                sendMotorCommandDedup("ON", motorDurationSec);
                 sendValveCommandDedup(newValveNum, "ON", true);
+                systemState.valves[newValveNum].state = "OPEN";
 
                 transitionTimerHandle = setTimeout(() => {
                     oldValves.forEach(v => {
                         sendValveCommandDedup(v, "OFF", true);
                         if (systemState.valves[v]) systemState.valves[v].state = "CLOSED";
                     });
+                    sendMotorCommandDedup("ON", motorDurationSec);
                     systemState.transitionValves = null;
                     transitionTimerHandle = null;
                     renderActiveValveDisplay();
@@ -4267,10 +4331,15 @@
                 }, HYDRAULIC_TRANSITION_MS);
             } else {
                 systemState.transitionValves = null;
-                sendMotorCommandDedup("ON", motorDurationSec);
                 sendValveCommandDedup(newValveNum, "ON", true);
+                systemState.valves[newValveNum].state = "OPEN";
                 renderActiveValveDisplay();
-                if (callback) callback();
+
+                transitionTimerHandle = setTimeout(() => {
+                    sendMotorCommandDedup("ON", motorDurationSec);
+                    transitionTimerHandle = null;
+                    if (callback) callback();
+                }, HYDRAULIC_TRANSITION_MS);
             }
         }
 
@@ -4455,12 +4524,14 @@
                draggable="true" 
                data-index="${idx}"
                ondragstart="handleDragStart(event, ${idx})"
+               ondragenter="handleDragEnter(event)"
                ondragover="handleDragOver(event)"
+               ondragleave="handleDragLeave(event)"
                ondrop="handleDrop(event, ${idx})"
                ondragend="handleDragEnd(event)">
             
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <div class="drag-handle">
+              <div class="drag-handle" ontouchstart="handleCyclicTouchStart(event, ${idx})">
                 <i class="fa-solid fa-grip-vertical"></i>
                 <span style="font-weight: 700; font-size: 13px; color: ${isValve ? '#047857' : '#0284c7'};">
                   ${isValve ? `<i class="fa-solid fa-faucet-drip"></i> Valve Sequence #${idx + 1}` : `<i class="fa-solid fa-hourglass-start"></i> OFF TIME Rest #${idx + 1}`}
@@ -4500,42 +4571,155 @@
             updateSettingsDescriptions();
         }
 
-        /* DRAG & DROP REORDERING + AUTO-SCROLL + DRAG-DELETE */
+        /* DRAG & DROP REORDERING + AUTO-SCROLL + DRAG-DELETE (DESKTOP + TOUCH) */
+        let cyclicTouchTargetIndex = null;
+        let cyclicTouchOverDelete = false;
+        let cyclicScrollRaf = null;
+
+        function scrollCyclicContainerStep(dy) {
+            if (cyclicScrollRaf) return;
+            cyclicScrollRaf = requestAnimationFrame(() => {
+                const container = document.getElementById("modalScrollBody");
+                if (container) container.scrollTop += dy;
+                cyclicScrollRaf = null;
+            });
+        }
+
         function handleDragStart(e, index) {
             dragSrcIndex = index;
-            e.target.classList.add("dragging");
+            const card = e.currentTarget;
+            card.classList.add("dragging");
             e.dataTransfer.effectAllowed = "move";
+            try { e.dataTransfer.setData("text/plain", String(index)); } catch (err) { }
+            const listEl = document.getElementById("periodicSequenceContainer");
+            if (listEl) requestAnimationFrame(() => listEl.classList.add("is-dragging-cyclic"));
+        }
+
+        function handleDragEnter(e) {
+            if (e.preventDefault) e.preventDefault();
+            const card = e.currentTarget;
+            if (card && !card.classList.contains("dragging")) {
+                card.classList.add("drag-target-over");
+            }
+            return false;
         }
 
         function handleDragOver(e) {
             if (e.preventDefault) e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
 
             const container = document.getElementById("modalScrollBody");
-            const bound = container.getBoundingClientRect();
-            const offset = e.clientY - bound.top;
-
-            if (offset < 40) container.scrollTop -= 10;
-            else if (bound.bottom - e.clientY < 40) container.scrollTop += 10;
-
+            if (container) {
+                const bound = container.getBoundingClientRect();
+                const offset = e.clientY - bound.top;
+                if (offset < 45) scrollCyclicContainerStep(-12);
+                else if (bound.bottom - e.clientY < 45) scrollCyclicContainerStep(12);
+            }
             return false;
+        }
+
+        function handleDragLeave(e) {
+            const card = e.currentTarget;
+            if (card) card.classList.remove("drag-target-over");
         }
 
         function handleDrop(e, targetIndex) {
             if (e.stopPropagation) e.stopPropagation();
-            const currentList = cyclicPacks[activePackKey];
+            if (e.preventDefault) e.preventDefault();
+            const card = e.currentTarget;
+            if (card) card.classList.remove("drag-target-over");
+            const listEl = document.getElementById("periodicSequenceContainer");
+            if (listEl) listEl.classList.remove("is-dragging-cyclic");
 
+            const currentList = cyclicPacks[activePackKey];
             if (dragSrcIndex !== null && dragSrcIndex !== targetIndex) {
                 const movedItem = currentList.splice(dragSrcIndex, 1)[0];
                 currentList.splice(targetIndex, 0, movedItem);
                 renderPeriodicSequenceCards();
             }
+            dragSrcIndex = null;
             return false;
         }
 
         function handleDragEnd(e) {
-            e.target.classList.remove("dragging");
+            e.currentTarget.classList.remove("dragging");
+            document.querySelectorAll(".dynamic-item-card.drag-target-over").forEach(el => el.classList.remove("drag-target-over"));
+            const listEl = document.getElementById("periodicSequenceContainer");
+            if (listEl) listEl.classList.remove("is-dragging-cyclic");
             dragSrcIndex = null;
         }
+
+        function handleCyclicTouchStart(e, index) {
+            dragSrcIndex = index;
+            cyclicTouchTargetIndex = index;
+            cyclicTouchOverDelete = false;
+            const card = e.currentTarget.closest(".dynamic-item-card");
+            if (card) card.classList.add("dragging");
+            const listEl = document.getElementById("periodicSequenceContainer");
+            if (listEl) listEl.classList.add("is-dragging-cyclic");
+        }
+
+        document.addEventListener("touchmove", function (e) {
+            if (dragSrcIndex === null || !e.touches || !e.touches[0]) return;
+            const listEl = document.getElementById("periodicSequenceContainer");
+            if (!listEl || !listEl.classList.contains("is-dragging-cyclic")) return;
+            e.preventDefault();
+            const touch = e.touches[0];
+            const container = document.getElementById("modalScrollBody");
+            if (container) {
+                const bound = container.getBoundingClientRect();
+                if (touch.clientY - bound.top < 45) scrollCyclicContainerStep(-12);
+                else if (bound.bottom - touch.clientY < 45) scrollCyclicContainerStep(12);
+            }
+            const el = document.elementFromPoint(touch.clientX, touch.clientY);
+            const delZone = document.getElementById("deleteDropZone");
+            const overDel = !!(el && delZone && (el === delZone || delZone.contains(el)));
+            cyclicTouchOverDelete = overDel;
+            if (delZone) delZone.classList.toggle("drag-over", overDel);
+
+            document.querySelectorAll(".dynamic-item-card.drag-target-over").forEach(c => c.classList.remove("drag-target-over"));
+            if (!overDel) {
+                const targetCard = el ? el.closest(".dynamic-item-card[data-index]") : null;
+                if (targetCard) {
+                    const idx = parseInt(targetCard.getAttribute("data-index"), 10);
+                    if (!Number.isNaN(idx)) {
+                        cyclicTouchTargetIndex = idx;
+                        if (idx !== dragSrcIndex) targetCard.classList.add("drag-target-over");
+                    }
+                }
+            }
+        }, { passive: false });
+
+        document.addEventListener("touchend", function () {
+            if (dragSrcIndex === null) return;
+            const listEl = document.getElementById("periodicSequenceContainer");
+            if (!listEl || !listEl.classList.contains("is-dragging-cyclic")) return;
+            document.querySelectorAll(".dynamic-item-card.dragging, .dynamic-item-card.drag-target-over").forEach(c => {
+                c.classList.remove("dragging", "drag-target-over");
+            });
+            listEl.classList.remove("is-dragging-cyclic");
+            const delZone = document.getElementById("deleteDropZone");
+            if (delZone) delZone.classList.remove("drag-over");
+
+            const currentList = cyclicPacks[activePackKey];
+            if (cyclicTouchOverDelete) {
+                const item = currentList[dragSrcIndex];
+                if (item) {
+                    const label = item.type === 'VALVE' ? `Valve ${item.valveNum}` : 'OFF TIME';
+                    if (confirm(`Delete ${label} from ${activePackKey === 'cyclic1' ? 'Cyclic Mode 1' : 'Cyclic Mode 2'}?`)) {
+                        currentList.splice(dragSrcIndex, 1);
+                        renderPeriodicSequenceCards();
+                    }
+                }
+            } else if (cyclicTouchTargetIndex !== null && cyclicTouchTargetIndex !== dragSrcIndex) {
+                const movedItem = currentList.splice(dragSrcIndex, 1)[0];
+                currentList.splice(cyclicTouchTargetIndex, 0, movedItem);
+                renderPeriodicSequenceCards();
+            }
+            dragSrcIndex = null;
+            cyclicTouchTargetIndex = null;
+            cyclicTouchOverDelete = false;
+        });
 
         function handleDeleteDragOver(e) {
             if (e.preventDefault) e.preventDefault();
@@ -4605,23 +4789,17 @@
                 return { enabled: false, active: true, inDisableWindow: false, label: "Repeat Window Off (Single-Date Schedule)" };
             }
             const anchorTs = parseDateAndTimeToMs(rc.anchorDate, rc.anchorTime);
-            const disableDays = Math.max(0, parseInt(rc.disableWithinDays, 10) || 0);
             const repeatDays = Math.max(1, parseInt(rc.repeatDays, 10) || 1);
-            const disableEndTs = anchorTs + (disableDays * 86400000);
-            const repeatEndTs = anchorTs + ((disableDays + repeatDays) * 86400000);
+            const repeatEndTs = anchorTs + (repeatDays * 86400000);
 
             if (nowMs < anchorTs) {
                 return { enabled: true, active: false, inDisableWindow: false, label: `Starts ${rc.anchorDate} ${rc.anchorTime}` };
             }
-            if (disableDays > 0 && nowMs < disableEndTs) {
-                const untilDt = new Date(disableEndTs);
-                return { enabled: true, active: false, inDisableWindow: true, label: `DISABLED (${disableDays}d window) until ${getTodayISO(untilDt)} ${untilDt.toTimeString().slice(0, 5)}` };
-            }
             if (nowMs < repeatEndTs) {
-                const dayNum = Math.floor((nowMs - disableEndTs) / 86400000) + 1;
-                return { enabled: true, active: true, inDisableWindow: false, label: `ACTIVE REPEAT: Day ${dayNum} of ${repeatDays}` };
+                const dayNum = Math.floor((nowMs - anchorTs) / 86400000) + 1;
+                return { enabled: true, active: true, inDisableWindow: false, label: `ACTIVE REPEAT: ${dayNum} of ${repeatDays}` };
             }
-            return { enabled: true, active: false, inDisableWindow: false, label: `COMPLETED (${repeatDays}d repeat finished)` };
+            return { enabled: true, active: false, inDisableWindow: false, label: `COMPLETED (${repeatDays} times finished)` };
         }
 
         function recalculatePeriodicChain(modeKey, startFromIdx = 0) {
@@ -4755,7 +4933,7 @@
               <div class="periodic-entry-top">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <i class="fa-solid fa-calendar-days" style="color: #4338ca;"></i>
-                  <span style="font-weight: 700; font-size: 13px; color: #312e81;">Repeat & Disable Window (X Days)</span>
+                  <span style="font-weight: 700; font-size: 13px; color: #312e81;">Repeat for (X times)</span>
                 </div>
                 <label class="switch">
                   <input type="checkbox" ${rc.enabled ? 'checked' : ''} onchange="updatePeriodicRepeatField('enabled', this.checked)">
@@ -4774,15 +4952,11 @@
               </div>
               <div class="periodic-entry-times">
                 <div>
-                  <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">Repeat For (Days)</label>
+                  <label style="font-size: 11px; font-weight: 700; color: #047857; display: block; margin-bottom: 4px;">Repeat for (X times)</label>
                   <input type="number" min="1" max="365" class="form-control" value="${rc.repeatDays}" onchange="updatePeriodicRepeatField('repeatDays', this.value)">
                 </div>
-                <div>
-                  <label style="font-size: 11px; font-weight: 700; color: #dc2626; display: block; margin-bottom: 4px;">Disable Within (X Days)</label>
-                  <input type="number" min="0" max="365" class="form-control" value="${rc.disableWithinDays}" onchange="updatePeriodicRepeatField('disableWithinDays', this.value)">
-                </div>
               </div>
-              <div class="periodic-off-preview" style="background: ${rw.inDisableWindow ? '#fee2e2' : '#e0e7ff'}; border-color: ${rw.inDisableWindow ? '#fecaca' : '#c7d2fe'}; color: ${rw.inDisableWindow ? '#991b1b' : '#312e81'};">
+              <div class="periodic-off-preview" style="background: #e0e7ff; border-color: #c7d2fe; color: #312e81;">
                 <span><i class="fa-solid fa-circle-info"></i> ${rw.label}</span>
               </div>
             `;
@@ -5400,11 +5574,10 @@
                                 }, remSec);
                             }
                             if (systemState.currentMode === "PERIODIC" && !mainCountdownInterval) {
-                                const h = Math.floor(remSec / 3600);
-                                const m = String(Math.floor((remSec % 3600) / 60)).padStart(2, '0');
-                                const s = String(remSec % 60).padStart(2, '0');
-                                const remEl = document.getElementById("motorRemainingTime");
-                                if (remEl) remEl.innerText = h > 0 ? `${String(h).padStart(2, '0')}:${m}:${s}` : `${m}:${s}`;
+                                systemState.lastRemainingSec = remSec;
+                                const formatted = formatTimerSec(remSec);
+                                setTextIfChanged("motorRemainingTime", formatted);
+                                setTextIfChanged("activeValveRemainingText", formatted);
                             }
                         }
                     } else if (nowMs >= endTs) {
@@ -5700,7 +5873,6 @@
             document.getElementById("motorStartTime").innerText = timeNow;
             addTimelineEvent(systemState.motorSessionStartTimestamp, "MOTOR", `${getModeLabel('manual')} started (${getValveLabel(vNum)})`);
 
-            sendMotorCommandDedup("ON", totalSec);
             switchActiveValveInterlocked(vNum, () => {
                 startCountdownTimer(totalSec, () => triggerMotorShutdown());
             }, totalSec);
@@ -5727,7 +5899,6 @@
             document.getElementById("nextValveName").innerText = nextItem.type === 'VALVE' ? getValveLabel(nextItem.valveNum) : `OFF TIME Rest`;
 
             if (currentItem.type === 'VALVE') {
-                sendMotorCommandDedup("ON", durationSec);
                 switchActiveValveInterlocked(currentItem.valveNum, () => {
                     startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
                 }, durationSec);
@@ -5745,17 +5916,18 @@
         function startCountdownTimer(seconds, onComplete) {
             clearInterval(mainCountdownInterval);
             currentCountdownSec = seconds;
+            systemState.lastRemainingSec = seconds;
 
             const updateDisplay = () => {
+                systemState.lastRemainingSec = currentCountdownSec;
+                const formatted = formatTimerSec(currentCountdownSec);
                 const m = Math.floor(currentCountdownSec / 60).toString().padStart(2, '0');
                 const s = (currentCountdownSec % 60).toString().padStart(2, '0');
 
-                document.getElementById("motorRemainingTime").innerText = `${m}:${s}`;
-                document.getElementById("motorActiveValveText").innerText = systemState.activeValve ? `Active: ${getValveLabel(systemState.activeValve)}` : "Resting (OFF TIME)";
-                document.getElementById("nextValveCountdown").innerText = `Starts in ${m}:${s}`;
-
-                const actValText = document.getElementById("activeValveRemainingText");
-                if (actValText) actValText.innerText = `${m}:${s}`;
+                setTextIfChanged("motorRemainingTime", formatted);
+                setTextIfChanged("motorActiveValveText", systemState.activeValve ? `Active: ${getValveLabel(systemState.activeValve)}` : "Resting (OFF TIME)");
+                setTextIfChanged("nextValveCountdown", `Starts in ${m}:${s}`);
+                setTextIfChanged("activeValveRemainingText", formatted);
             };
 
             updateDisplay();
@@ -6022,8 +6194,8 @@
             document.getElementById("totalValveLogContent").style.display = tab === 'totalValve' ? 'flex' : 'none';
 
             if (tab === 'motor') {
-                updateMotorDailyDis
-                lays(); renderNvsMotorLogsTable();
+                updateMotorDailyDisplays();
+                renderNvsMotorLogsTable();
             }
             if (tab === 'valve') renderValveMatrixTable();
             if (tab === 'totalValve' && timelineDirty) renderDailyTimeline();

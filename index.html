@@ -1948,14 +1948,15 @@
                     </div>
                 </div>
 
-                <div class="periodic-entry-card" style="cursor: default; background: #f8fafc; border-color: #cbd5e1; padding: 10px 12px;">
-                    <label for="githubOtaBaseUrlInput" style="font-size: 11px; font-weight: 700; color: #065f46; display: block; margin-bottom: 4px;">
+                <div class="periodic-entry-card"
+                    style="cursor: default; background: #f8fafc; border-color: #cbd5e1; padding: 10px 12px;">
+                    <label for="githubOtaBaseUrlInput"
+                        style="font-size: 11px; font-weight: 700; color: #065f46; display: block; margin-bottom: 4px;">
                         <i class="fa-brands fa-github"></i> GitHub OTA Releases / Raw Base URL
                     </label>
                     <input type="url" class="form-control" id="githubOtaBaseUrlInput"
-                        placeholder="https://github.com/spdfarm/esp32-firmware/releases/latest/download"
-                        onchange="setGithubOtaBaseUrl(this.value)"
-                        style="font-size: 12px; font-family: monospace;">
+                        placeholder="https://github.com/tech2025user8-bit/esp32-relay-control/releases/latest/download"
+                        onchange="setGithubOtaBaseUrl(this.value)" style="font-size: 12px; font-family: monospace;">
                 </div>
 
                 <span style="font-size: 11px; color: var(--text-muted);">
@@ -1970,12 +1971,14 @@
                     ✓ Device Manager changes saved and synced to NVS!
                 </div>
             </div>
-            <div class="modal-footer">
-                <a href="wifi_setup.html" target="_blank" class="btn btn-secondary"
-                    style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;"><i
-                        class="fa-brands fa-bluetooth-b"></i> Wi-Fi BT Setup</a>
-                <button class="btn btn-secondary" onclick="closeDeviceManager()">Back</button>
-                <button class="btn btn-primary" onclick="saveDeviceManager()">Save</button>
+            <div class="modal-footer" style="flex-wrap: wrap; gap: 8px;">
+                <button type="button" id="wifiBtSetupBtn" class="btn btn-secondary" onclick="openWifiBtSetup(event)"
+                    style="min-height: 44px; touch-action: manipulation; display: inline-flex; align-items: center; gap: 6px;"><i
+                        class="fa-brands fa-bluetooth-b"></i> Wi-Fi BT Setup</button>
+                <button type="button" class="btn btn-secondary" style="min-height: 44px; touch-action: manipulation;"
+                    onclick="closeDeviceManager()">Back</button>
+                <button type="button" class="btn btn-primary" style="min-height: 44px; touch-action: manipulation;"
+                    onclick="saveDeviceManager()">Save</button>
             </div>
         </div>
     </div>
@@ -2093,7 +2096,8 @@
     <div class="modal-overlay" id="clockPickerModal" style="z-index: 1100;">
         <div class="theme-clock-container">
             <div class="theme-clock-header">
-                <div id="clockPickerTitle" style="font-size: 12px; font-weight: 700; letter-spacing: 0.5px; opacity: 0.9;">SELECT DURATION
+                <div id="clockPickerTitle"
+                    style="font-size: 12px; font-weight: 700; letter-spacing: 0.5px; opacity: 0.9;">SELECT DURATION
                     (TYPE OR DIAL)</div>
                 <div class="theme-clock-digital" style="align-items: center;">
                     <input type="number" min="0" max="23" class="clock-digit-input active" id="clockHrInput"
@@ -2101,7 +2105,8 @@
                     <span style="font-size: 32px; font-weight: 700;">:</span>
                     <input type="number" min="0" max="59" class="clock-digit-input" id="clockMinInput"
                         onfocus="switchClockMode('MIN')" onchange="handleManualClockInput('MIN', this.value)">
-                    <div id="clockAmPmToggle" style="display: none; flex-direction: column; gap: 4px; margin-left: 8px;">
+                    <div id="clockAmPmToggle"
+                        style="display: none; flex-direction: column; gap: 4px; margin-left: 8px;">
                         <button type="button" id="clockAmBtn" onclick="setClockAmPm('AM')"
                             style="padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.45); font-size: 12px; font-weight: 800; cursor: pointer; background: white; color: #065f46;">AM</button>
                         <button type="button" id="clockPmBtn" onclick="setClockAmPm('PM')"
@@ -2857,23 +2862,32 @@
 
         /* ==================== DEVICE MANAGER (TREE VIEW + NVS SYNC) ==================== */
         const GITHUB_OTA_STORAGE_KEY = "spd_github_ota_base_v1";
-        const DEFAULT_GITHUB_OTA_BASE_URL = "https://github.com/spdfarm/esp32-firmware/releases/latest/download";
+        const DEFAULT_GITHUB_OTA_BASE_URL = "https://github.com/tech2025user8-bit/esp32-relay-control/releases/latest/download";
         const GITHUB_OTA_BIN_MAP = {
             "CMB-01": "CMB-01.bin",
             "SIM-01": "SIM-01.bin",
             "VLV-01": "VLV-01.bin",
             "MTR-01": "MTR-01.bin"
         };
+        const PERMANENT_GITHUB_OTA_URLS = {
+            "CMB-01": `${DEFAULT_GITHUB_OTA_BASE_URL}/CMB-01.bin`,
+            "SIM-01": `${DEFAULT_GITHUB_OTA_BASE_URL}/SIM-01.bin`,
+            "VLV-01": `${DEFAULT_GITHUB_OTA_BASE_URL}/VLV-01.bin`,
+            "MTR-01": `${DEFAULT_GITHUB_OTA_BASE_URL}/MTR-01.bin`
+        };
         const otaStatusByAddr = {};
 
         function getGithubOtaBaseUrl() {
-            const raw = (localStorage.getItem(GITHUB_OTA_STORAGE_KEY) || DEFAULT_GITHUB_OTA_BASE_URL).trim();
-            return raw.replace(/\/+$/, "");
+            const raw = (localStorage.getItem(GITHUB_OTA_STORAGE_KEY) || "").trim().replace(/\/+$/, "");
+            if (!raw || raw.includes("spdfarm/esp32-firmware")) {
+                return DEFAULT_GITHUB_OTA_BASE_URL;
+            }
+            return raw;
         }
 
         function setGithubOtaBaseUrl(url) {
             const cleaned = (url || "").trim().replace(/\/+$/, "");
-            if (cleaned) {
+            if (cleaned && !cleaned.includes("spdfarm/esp32-firmware")) {
                 localStorage.setItem(GITHUB_OTA_STORAGE_KEY, cleaned);
             } else {
                 localStorage.removeItem(GITHUB_OTA_STORAGE_KEY);
@@ -2887,6 +2901,9 @@
 
         function getDeviceOtaFirmwareUrl(addr) {
             const base = getGithubOtaBaseUrl();
+            if (base === DEFAULT_GITHUB_OTA_BASE_URL && PERMANENT_GITHUB_OTA_URLS[addr]) {
+                return PERMANENT_GITHUB_OTA_URLS[addr];
+            }
             return `${base}/${getDeviceOtaBinName(addr)}`;
         }
 
@@ -2978,9 +2995,15 @@
             return true;
         }
 
-        function triggerDeviceOtaUpdate(addr) {
+        function triggerDeviceOtaUpdate(addr, ev) {
+            if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
             if (!isDeviceOnline(addr)) {
-                return alert(`Device ${addr} is OFFLINE. Wait until it is online before updating.`);
+                const st = getDeviceOtaState(addr);
+                st.error = true;
+                st.inProgress = false;
+                st.statusText = `Device ${addr} is offline — wait for online status`;
+                updateDeviceOtaDom(addr);
+                return false;
             }
             const url = getDeviceOtaFirmwareUrl(addr);
             const check = validateOtaUrlForDevice(addr, url);
@@ -2990,28 +3013,47 @@
                 st.inProgress = false;
                 st.statusText = `Blocked: ${check.reason}`;
                 updateDeviceOtaDom(addr);
-                return alert(check.reason);
+                return false;
             }
 
             const anyValveOpen = Object.values(systemState.valves || {}).some(v => v && v.state === "OPEN");
             const isIrrigationActive = systemState.motorState === "ON" || systemState.currentMode !== null || anyValveOpen;
             if (isIrrigationActive) {
-                if (!confirm(`Irrigation is currently active. Stop all motor/valve outputs safely and start OTA update for ${addr} (${getDeviceOtaBinName(addr)})?`)) {
-                    return;
-                }
                 triggerMotorShutdown();
                 stopAllPeriodicModes(false);
             }
 
             const st = getDeviceOtaState(addr);
             st.pct = 0;
-            st.phase = "Stopping";
-            st.statusText = "Stopping outputs & starting OTA...";
+            st.phase = "Downloading";
+            st.statusText = isIrrigationActive
+                ? "Stopped active outputs & flashing..."
+                : "Sending OTA command...";
             st.inProgress = true;
             st.error = false;
             updateDeviceOtaDom(addr);
 
             sendDeviceConfigToESP32(addr, `OTA:${url}`);
+            return true;
+        }
+
+        function openWifiBtSetup(ev) {
+            if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+            if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+            const banner = document.getElementById("deviceManagerSavedBanner");
+            if (banner) {
+                banner.innerText = "Opening Wi-Fi / Bluetooth Provisioning...";
+                banner.style.display = "block";
+            }
+            try {
+                const w = window.open("wifi_setup.html", "_blank");
+                if (!w || w.closed || typeof w.closed === "undefined") {
+                    window.location.href = "wifi_setup.html";
+                }
+            } catch (e) {
+                window.location.href = "wifi_setup.html";
+            }
+            return true;
         }
 
         function openDeviceManager() {
@@ -3252,9 +3294,9 @@
                     }
                 }
 
-                        const otaSt = getDeviceOtaState(dev.addr);
-                        const otaBinName = getDeviceOtaBinName(dev.addr);
-                        const otaBoxHtml = `
+                const otaSt = getDeviceOtaState(dev.addr);
+                const otaBinName = getDeviceOtaBinName(dev.addr);
+                const otaBoxHtml = `
                           <div class="ota-update-box" data-ota-addr="${dev.addr}">
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                               <div style="display: flex; flex-direction: column;">
@@ -3264,9 +3306,9 @@
                                 <span id="otaStatusText_${dev.addr}" style="font-size: 11px; color: ${otaSt.error ? '#dc2626' : '#334155'};">${otaSt.statusText}</span>
                               </div>
                               <button type="button" id="otaUpdateBtn_${dev.addr}" class="btn btn-primary"
-                                      style="font-size: 11px; padding: 6px 12px;"
+                                      style="font-size: 12px; padding: 8px 14px; min-height: 40px; touch-action: manipulation; cursor: pointer;"
                                       ${(!devOnline || otaSt.inProgress) ? 'disabled' : ''}
-                                      onclick="triggerDeviceOtaUpdate('${dev.addr}')">
+                                      onclick="triggerDeviceOtaUpdate('${dev.addr}', event)">
                                 <i class="fa-solid fa-rotate"></i> Software Update
                               </button>
                             </div>
@@ -3278,14 +3320,14 @@
                             </div>
                           </div>`;
 
-                        return `
+                return `
                   <div class="device-tree-card">
                     <div class="device-tree-header">
                       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <button class="device-tree-toggle" onclick="toggleDeviceTreeNode('${dev.addr}')" title="${expanded ? 'Collapse' : 'Expand'}">
                           ${expanded ? '−' : '+'}
                         </button>
-                        <span class="status-pill ${devOnline ? 'online' : 'offline'}" style="font-family: monospace;">${dev.addr}</span>
+                        <span class="status-pill ${devOnline ? 'online' : 'offline'}" data-tree-status="${dev.addr}" style="font-family: monospace;">${dev.addr}</span>
                         <strong class="double-tap-editable"
                                 ondblclick="promptRenameDevice('${dev.addr}')"
                                 ontouchend="handleTreeTouchTap(event, 'dev:${dev.addr}', () => promptRenameDevice('${dev.addr}'))"
@@ -3787,13 +3829,28 @@
             refreshEspDeviceBadge();
         }
 
+        function updateDeviceOnlinePillsInTree() {
+            managedDevices.forEach(dev => {
+                const devOnline = isDeviceOnline(dev.addr);
+                const pill = document.querySelector(`.device-tree-card [data-tree-status="${dev.addr}"]`);
+                if (pill) {
+                    pill.className = `status-pill ${devOnline ? 'online' : 'offline'}`;
+                }
+                const btn = document.getElementById(`otaUpdateBtn_${dev.addr}`);
+                if (btn) {
+                    const st = getDeviceOtaState(dev.addr);
+                    btn.disabled = !devOnline || st.inProgress;
+                }
+            });
+        }
+
         function refreshEspDeviceBadge() {
             renderOnlineDevicesStrip();
             if (document.getElementById("addDevicePanel")?.style.display !== "none") {
                 filterAvailableDevicesDropdown();
             }
             if (document.getElementById("deviceManagerModal")?.classList.contains("active")) {
-                renderDeviceTree();
+                updateDeviceOnlinePillsInTree();
             }
         }
 

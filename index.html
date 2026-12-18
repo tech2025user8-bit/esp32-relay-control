@@ -429,6 +429,37 @@
         }
 
         /* Modals */
+        .ota-update-box {
+            margin-top: 8px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .ota-progress-track {
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+
+        .ota-progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #059669, #10b981);
+            transition: width 0.25s ease;
+        }
+
+        .ota-progress-fill.error {
+            background: linear-gradient(90deg, #dc2626, #ef4444);
+        }
+
         .modal-overlay {
             position: fixed;
             top: 0;
@@ -1424,6 +1455,37 @@
             flex: 0 0 auto;
         }
 
+        .ota-update-box {
+            margin-top: 8px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .ota-progress-track {
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            overflow: hidden;
+        }
+
+        .ota-progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #059669, #10b981);
+            transition: width 0.25s ease;
+        }
+
+        .ota-progress-fill.error {
+            background: linear-gradient(90deg, #dc2626, #ef4444);
+        }
+
         .modal-overlay {
             will-change: opacity;
         }
@@ -1884,6 +1946,16 @@
                         <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px;"
                             onclick="addSelectedDevice()">Add Selected Device</button>
                     </div>
+                </div>
+
+                <div class="periodic-entry-card" style="cursor: default; background: #f8fafc; border-color: #cbd5e1; padding: 10px 12px;">
+                    <label for="githubOtaBaseUrlInput" style="font-size: 11px; font-weight: 700; color: #065f46; display: block; margin-bottom: 4px;">
+                        <i class="fa-brands fa-github"></i> GitHub OTA Releases / Raw Base URL
+                    </label>
+                    <input type="url" class="form-control" id="githubOtaBaseUrlInput"
+                        placeholder="https://github.com/spdfarm/esp32-firmware/releases/latest/download"
+                        onchange="setGithubOtaBaseUrl(this.value)"
+                        style="font-size: 12px; font-family: monospace;">
                 </div>
 
                 <span style="font-size: 11px; color: var(--text-muted);">
@@ -2784,7 +2856,167 @@
         }
 
         /* ==================== DEVICE MANAGER (TREE VIEW + NVS SYNC) ==================== */
+        const GITHUB_OTA_STORAGE_KEY = "spd_github_ota_base_v1";
+        const DEFAULT_GITHUB_OTA_BASE_URL = "https://github.com/spdfarm/esp32-firmware/releases/latest/download";
+        const GITHUB_OTA_BIN_MAP = {
+            "CMB-01": "CMB-01.bin",
+            "SIM-01": "SIM-01.bin",
+            "VLV-01": "VLV-01.bin",
+            "MTR-01": "MTR-01.bin"
+        };
+        const otaStatusByAddr = {};
+
+        function getGithubOtaBaseUrl() {
+            const raw = (localStorage.getItem(GITHUB_OTA_STORAGE_KEY) || DEFAULT_GITHUB_OTA_BASE_URL).trim();
+            return raw.replace(/\/+$/, "");
+        }
+
+        function setGithubOtaBaseUrl(url) {
+            const cleaned = (url || "").trim().replace(/\/+$/, "");
+            if (cleaned) {
+                localStorage.setItem(GITHUB_OTA_STORAGE_KEY, cleaned);
+            } else {
+                localStorage.removeItem(GITHUB_OTA_STORAGE_KEY);
+            }
+            renderDeviceTree();
+        }
+
+        function getDeviceOtaBinName(addr) {
+            return GITHUB_OTA_BIN_MAP[addr] || `${addr}.bin`;
+        }
+
+        function getDeviceOtaFirmwareUrl(addr) {
+            const base = getGithubOtaBaseUrl();
+            return `${base}/${getDeviceOtaBinName(addr)}`;
+        }
+
+        function validateOtaUrlForDevice(addr, url) {
+            if (!addr || !url) return { ok: false, reason: "Missing device address or URL" };
+            if (!/^https?:\/\/.+/i.test(url)) return { ok: false, reason: "URL must start with http:// or https://" };
+            const fname = (url.split("?")[0].split("/").pop() || "").toUpperCase();
+            const upperAddr = addr.toUpperCase();
+            for (const knownAddr of Object.keys(GITHUB_OTA_BIN_MAP)) {
+                if (knownAddr !== upperAddr && fname.includes(knownAddr)) {
+                    return { ok: false, reason: `Binary '${fname}' belongs to ${knownAddr}, not ${addr}` };
+                }
+            }
+            if (!fname.includes(upperAddr) || !fname.endsWith(".BIN")) {
+                return { ok: false, reason: `Binary filename '${fname}' must match ${upperAddr}.bin` };
+            }
+            return { ok: true };
+        }
+
+        function getDeviceOtaState(addr) {
+            if (!otaStatusByAddr[addr]) {
+                otaStatusByAddr[addr] = { pct: 0, phase: "Idle", statusText: "Ready", inProgress: false, error: false };
+            }
+            return otaStatusByAddr[addr];
+        }
+
+        function updateDeviceOtaDom(addr) {
+            const st = getDeviceOtaState(addr);
+            const fill = document.getElementById(`otaProgressFill_${addr}`);
+            const pctEl = document.getElementById(`otaProgressPct_${addr}`);
+            const statusEl = document.getElementById(`otaStatusText_${addr}`);
+            const btnEl = document.getElementById(`otaUpdateBtn_${addr}`);
+            if (fill) {
+                fill.style.width = `${Math.max(0, Math.min(100, st.pct))}%`;
+                fill.classList.toggle("error", !!st.error);
+            }
+            if (pctEl) pctEl.innerText = `${Math.max(0, Math.min(100, st.pct))}%`;
+            if (statusEl) {
+                statusEl.innerText = st.statusText;
+                statusEl.style.color = st.error ? "#dc2626" : (st.pct === 100 && !st.inProgress ? "#059669" : "#334155");
+            }
+            if (btnEl) {
+                btnEl.disabled = !isDeviceOnline(addr) || st.inProgress;
+            }
+        }
+
+        function handleDeviceOtaTelemetry(addr, payload) {
+            if (!addr || !payload || !payload.startsWith("OTA_")) return false;
+            const st = getDeviceOtaState(addr);
+            const nowObj = new Date();
+            if (payload === "OTA_START") {
+                st.pct = 0;
+                st.phase = "Downloading";
+                st.statusText = "Downloading firmware...";
+                st.inProgress = true;
+                st.error = false;
+                addTimelineEvent(nowObj, "MOTOR", `[${addr}] OTA update started`, addr);
+            } else if (payload.startsWith("OTA_PROGRESS:")) {
+                const pct = Math.max(0, Math.min(100, parseInt(payload.split(":")[1], 10) || 0));
+                st.pct = pct;
+                st.inProgress = pct < 100;
+                st.error = false;
+                if (pct >= 100) {
+                    st.phase = "Verifying";
+                    st.statusText = "Verifying & Rebooting (100%)";
+                } else if (pct >= 80) {
+                    st.phase = "Verifying";
+                    st.statusText = `Verifying & Writing (${pct}%)`;
+                } else {
+                    st.phase = "Flashing";
+                    st.statusText = `Downloading & Flashing (${pct}%)`;
+                }
+            } else if (payload === "OTA_SUCCESS") {
+                st.pct = 100;
+                st.phase = "Complete";
+                st.statusText = "Complete — Rebooting into new slot";
+                st.inProgress = false;
+                st.error = false;
+                addTimelineEvent(nowObj, "MOTOR", `[${addr}] OTA update succeeded (100%)`, addr);
+            } else if (payload.startsWith("OTA_FAIL:")) {
+                const reason = payload.slice("OTA_FAIL:".length) || "UNKNOWN";
+                st.phase = "Failed";
+                st.statusText = `Failed: ${reason}`;
+                st.inProgress = false;
+                st.error = true;
+                addTimelineEvent(nowObj, "MOTOR", `[${addr}] OTA failed: ${reason}`, addr);
+            }
+            updateDeviceOtaDom(addr);
+            return true;
+        }
+
+        function triggerDeviceOtaUpdate(addr) {
+            if (!isDeviceOnline(addr)) {
+                return alert(`Device ${addr} is OFFLINE. Wait until it is online before updating.`);
+            }
+            const url = getDeviceOtaFirmwareUrl(addr);
+            const check = validateOtaUrlForDevice(addr, url);
+            if (!check.ok) {
+                const st = getDeviceOtaState(addr);
+                st.error = true;
+                st.inProgress = false;
+                st.statusText = `Blocked: ${check.reason}`;
+                updateDeviceOtaDom(addr);
+                return alert(check.reason);
+            }
+
+            const anyValveOpen = Object.values(systemState.valves || {}).some(v => v && v.state === "OPEN");
+            const isIrrigationActive = systemState.motorState === "ON" || systemState.currentMode !== null || anyValveOpen;
+            if (isIrrigationActive) {
+                if (!confirm(`Irrigation is currently active. Stop all motor/valve outputs safely and start OTA update for ${addr} (${getDeviceOtaBinName(addr)})?`)) {
+                    return;
+                }
+                triggerMotorShutdown();
+                stopAllPeriodicModes(false);
+            }
+
+            const st = getDeviceOtaState(addr);
+            st.pct = 0;
+            st.phase = "Stopping";
+            st.statusText = "Stopping outputs & starting OTA...";
+            st.inProgress = true;
+            st.error = false;
+            updateDeviceOtaDom(addr);
+
+            sendDeviceConfigToESP32(addr, `OTA:${url}`);
+        }
+
         function openDeviceManager() {
+            const urlInput = document.getElementById("githubOtaBaseUrlInput");
+            if (urlInput) urlInput.value = getGithubOtaBaseUrl();
             const banner = document.getElementById("deviceManagerSavedBanner");
             if (banner) banner.style.display = "none";
             toggleAddDevicePanel(false);
@@ -3020,7 +3252,33 @@
                     }
                 }
 
-                return `
+                        const otaSt = getDeviceOtaState(dev.addr);
+                        const otaBinName = getDeviceOtaBinName(dev.addr);
+                        const otaBoxHtml = `
+                          <div class="ota-update-box" data-ota-addr="${dev.addr}">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                              <div style="display: flex; flex-direction: column;">
+                                <span style="font-size: 12px; font-weight: 700; color: #0f172a;">
+                                  <i class="fa-solid fa-cloud-arrow-down" style="color: #059669;"></i> Firmware OTA (${otaBinName})
+                                </span>
+                                <span id="otaStatusText_${dev.addr}" style="font-size: 11px; color: ${otaSt.error ? '#dc2626' : '#334155'};">${otaSt.statusText}</span>
+                              </div>
+                              <button type="button" id="otaUpdateBtn_${dev.addr}" class="btn btn-primary"
+                                      style="font-size: 11px; padding: 6px 12px;"
+                                      ${(!devOnline || otaSt.inProgress) ? 'disabled' : ''}
+                                      onclick="triggerDeviceOtaUpdate('${dev.addr}')">
+                                <i class="fa-solid fa-rotate"></i> Software Update
+                              </button>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                              <div class="ota-progress-track">
+                                <div id="otaProgressFill_${dev.addr}" class="ota-progress-fill ${otaSt.error ? 'error' : ''}" style="width: ${otaSt.pct}%;"></div>
+                              </div>
+                              <span id="otaProgressPct_${dev.addr}" style="font-family: monospace; font-size: 11px; font-weight: 700; min-width: 36px; text-align: right;">${otaSt.pct}%</span>
+                            </div>
+                          </div>`;
+
+                        return `
                   <div class="device-tree-card">
                     <div class="device-tree-header">
                       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -3040,7 +3298,7 @@
                         </button>
                       </div>
                     </div>
-                    ${expanded ? `<div class="device-tree-children">${channelsHtml}</div>` : ''}
+                    ${expanded ? `<div class="device-tree-children">${channelsHtml}${otaBoxHtml}</div>` : ''}
                   </div>`;
             }).join("");
         }
@@ -3729,6 +3987,10 @@
                 return;
             }
             markDeviceHeartbeat(sourceAddr, true);
+
+            if (handleDeviceOtaTelemetry(sourceAddr, payload)) {
+                return;
+            }
 
             if ((topic === MQTT_CONFIG.motorStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic || topic === MQTT_CONFIG.simStatusTopic) &&
                 !managedDevices.some(d => d.addr === sourceAddr)) {

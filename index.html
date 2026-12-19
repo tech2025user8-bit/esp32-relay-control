@@ -3190,7 +3190,6 @@
             dev.enabled[chNum - 1] = !!isEnabled;
             persistManagedDevices();
             sendDeviceConfigToESP32(addr, `SET_CHANNEL_ENABLED:${chNum}:${isEnabled ? 1 : 0}`);
-            applyCustomLabelsToDOM();
             const row = document.querySelector(`[data-ch-row="${addr}:${chNum}"]`);
             if (row) {
                 row.style.opacity = isEnabled ? "" : "0.55";
@@ -3201,9 +3200,8 @@
                     lblSpan.style.color = isEnabled ? "#059669" : "#6b7280";
                 }
                 lastDeviceTreeKey = computeDeviceTreeKey();
-            } else {
-                renderDeviceTree();
             }
+            applyCustomLabelsToDOM();
         }
 
         function saveDeviceManager() {

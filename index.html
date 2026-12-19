@@ -1961,17 +1961,6 @@
                     </div>
                 </div>
 
-                <div class="periodic-entry-card"
-                    style="cursor: default; background: #f8fafc; border-color: #cbd5e1; padding: 10px 12px;">
-                    <label for="githubOtaBaseUrlInput"
-                        style="font-size: 11px; font-weight: 700; color: #065f46; display: block; margin-bottom: 4px;">
-                        <i class="fa-brands fa-github"></i> GitHub OTA Releases / Raw Base URL
-                    </label>
-                    <input type="url" class="form-control" id="githubOtaBaseUrlInput"
-                        placeholder="https://github.com/tech2025user8-bit/esp32-relay-control/releases/latest/download"
-                        onchange="setGithubOtaBaseUrl(this.value)" style="font-size: 12px; font-family: monospace;">
-                </div>
-
                 <span style="font-size: 11px; color: var(--text-muted);">
                     <i class="fa-solid fa-circle-info"></i> Click <strong>(+)</strong> to expand motors/valves, toggle
                     valves ON/OFF, or <strong>double-tap</strong> to rename.
@@ -2817,6 +2806,9 @@
             lastMotorUIKey = null;
             renderActiveValveDisplay();
             updateMotorUI(systemState.motorState === "ON");
+            if (typeof requestAllDevicesStatusSync === "function") {
+                requestAllDevicesStatusSync(true);
+            }
             updateCyclicSummaries();
             updateSettingsDescriptions();
 
@@ -2918,11 +2910,10 @@
         }
 
         function getDeviceOtaFirmwareUrl(addr) {
-            const base = getGithubOtaBaseUrl();
-            if (base === DEFAULT_GITHUB_OTA_BASE_URL && PERMANENT_GITHUB_OTA_URLS[addr]) {
+            if (PERMANENT_GITHUB_OTA_URLS[addr]) {
                 return PERMANENT_GITHUB_OTA_URLS[addr];
             }
-            return `${base}/${getDeviceOtaBinName(addr)}`;
+            return `${DEFAULT_GITHUB_OTA_BASE_URL}/${getDeviceOtaBinName(addr)}`;
         }
 
         function validateOtaUrlForDevice(addr, url) {
@@ -3075,8 +3066,6 @@
         }
 
         function openDeviceManager() {
-            const urlInput = document.getElementById("githubOtaBaseUrlInput");
-            if (urlInput) urlInput.value = getGithubOtaBaseUrl();
             const banner = document.getElementById("deviceManagerSavedBanner");
             if (banner) banner.style.display = "none";
             toggleAddDevicePanel(false);
@@ -3913,21 +3902,11 @@
                     mqttClient.subscribe(MQTT_CONFIG.combinedStatusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.simStatusTopic);
                     mqttClient.subscribe(MQTT_CONFIG.deviceInfoTopic);
-                    publishCommand("GET_STATUS");
-                    publishCommand("GET_DEVICE_INFO");
-                    publishMotorCommand("GET_STATUS");
-                    publishMotorCommand("GET_DEVICE_INFO");
-                    publishCombinedCommand("GET_STATUS");
-                    publishCombinedCommand("GET_DEVICE_INFO");
-                    publishSimCommand("GET_STATUS");
-                    publishSimCommand("GET_DEVICE_INFO");
+                    requestAllDevicesStatusSync(true);
                     if (!espHealthTimer) {
                         espHealthTimer = setInterval(() => {
                             if (isBrokerConnected && mqttClient && mqttClient.isConnected()) {
-                                publishCommand("GET_STATUS");
-                                publishMotorCommand("GET_STATUS");
-                                publishCombinedCommand("GET_STATUS");
-                                publishSimCommand("GET_STATUS");
+                                requestAllDevicesStatusSync(false);
                             }
                             refreshEspDeviceBadge();
                         }, 15000);
@@ -3939,6 +3918,40 @@
                 }
             });
         }
+
+        function requestAllDevicesStatusSync(includeInfo = false) {
+            if (!mqttClient || !mqttClient.isConnected()) return;
+            const seen = new Set();
+            managedDevices.forEach(dev => {
+                if (!dev || !dev.addr || seen.has(dev.addr)) return;
+                seen.add(dev.addr);
+                if (dev.isSimulator || dev.addr.startsWith("SIM-")) {
+                    publishSimCommand(`${dev.addr}:GET_STATUS`);
+                    if (includeInfo) publishSimCommand(`${dev.addr}:GET_DEVICE_INFO`);
+                } else if (dev.role === "COMBINED" || dev.addr.startsWith("CMB-")) {
+                    publishCombinedCommand(`${dev.addr}:GET_STATUS`);
+                    if (includeInfo) publishCombinedCommand(`${dev.addr}:GET_DEVICE_INFO`);
+                } else if (dev.role === "MOTOR" || dev.addr.startsWith("MTR-")) {
+                    publishMotorCommand("GET_STATUS", dev.addr);
+                    if (includeInfo) publishMotorCommand("GET_DEVICE_INFO", dev.addr);
+                } else {
+                    const msg = new Paho.MQTT.Message(`${dev.addr}:GET_STATUS`);
+                    msg.destinationName = MQTT_CONFIG.commandTopic;
+                    mqttClient.send(msg);
+                    if (includeInfo) {
+                        const infoMsg = new Paho.MQTT.Message(`${dev.addr}:GET_DEVICE_INFO`);
+                        infoMsg.destinationName = MQTT_CONFIG.commandTopic;
+                        mqttClient.send(infoMsg);
+                    }
+                }
+            });
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+                requestAllDevicesStatusSync(true);
+            }
+        });
 
         function publishCombinedCommand(payload) {
             if (mqttClient && mqttClient.isConnected()) {
@@ -4062,6 +4075,28 @@
                             logs: parsed.logs.map(entry => ({ ...entry, addr: entry.addr || logAddr }))
                         };
                         renderNvsMotorLogsTable();
+                        if (managedDevices.some(d => d.addr === logAddr)) {
+                            let nvsMotorOn = null;
+                            if (typeof parsed.motor_on === "boolean") {
+                                nvsMotorOn = parsed.motor_on;
+                            } else if (parsed.logs.length > 0) {
+                                const latest = parsed.logs.slice().sort((a, b) => (b.seq || 0) - (a.seq || 0))[0];
+                                if (latest && latest.ev === 1) nvsMotorOn = true;
+                                else if (latest && (latest.ev === 2 || latest.ev === 3 || latest.ev === 4)) nvsMotorOn = false;
+                            }
+                            if (nvsMotorOn === true && systemState.motorState !== "ON") {
+                                lastCommandSent.motor = "ON";
+                                systemState.motorState = "ON";
+                                if (!systemState.motorSessionStartTimestamp) {
+                                    systemState.motorSessionStartTimestamp = new Date();
+                                }
+                                updateMotorUI(true);
+                            } else if (nvsMotorOn === false && systemState.motorState === "ON" && !mainCountdownInterval) {
+                                lastCommandSent.motor = "OFF";
+                                systemState.motorState = "OFF";
+                                updateMotorUI(false);
+                            }
+                        }
                     }
                 } catch (e) { }
                 return;
@@ -4073,7 +4108,8 @@
                 : (getPrimaryDeviceByRole("MOTOR")?.addr || ACTIVE_MOTOR_ADDRESS);
             let sourceMotorAddr = sourceAddr;
 
-            if ((topic === MQTT_CONFIG.motorStatusTopic && payload.startsWith("MTR-")) ||
+            if ((topic === MQTT_CONFIG.statusTopic && payload.startsWith("VLV-")) ||
+                (topic === MQTT_CONFIG.motorStatusTopic && payload.startsWith("MTR-")) ||
                 (topic === MQTT_CONFIG.combinedStatusTopic && payload.startsWith("CMB-")) ||
                 (topic === MQTT_CONFIG.simStatusTopic && payload.startsWith("SIM-"))) {
                 const colonIdx = payload.indexOf(":");
@@ -4105,6 +4141,14 @@
                 const remSec = parseInt(payload.split(":")[1], 10);
                 if (!Number.isNaN(remSec)) {
                     systemState.lastRemainingSec = remSec;
+                    if (remSec > 0 && systemState.motorState !== "ON") {
+                        lastCommandSent.motor = "ON";
+                        systemState.motorState = "ON";
+                        if (!systemState.motorSessionStartTimestamp) {
+                            systemState.motorSessionStartTimestamp = nowObj;
+                        }
+                        updateMotorUI(true);
+                    }
                     if (systemState.motorState === "ON" || remSec > 0) {
                         const formatted = formatTimerSec(remSec);
                         if (!mainCountdownInterval) {

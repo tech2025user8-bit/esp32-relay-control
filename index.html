@@ -201,7 +201,7 @@
             font-size: 12px;
             font-weight: 700;
             border: 1px solid transparent;
-            transition: all 0.2s ease;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
         }
 
         .online-device-chip.online {
@@ -730,7 +730,7 @@
             align-items: center;
             justify-content: space-between;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
         }
 
         .schedule-step-item:hover {
@@ -832,7 +832,7 @@
             right: 0;
             bottom: 0;
             background-color: #cbd5e1;
-            transition: .3s;
+            transition: background-color 0.18s ease;
             border-radius: 22px;
         }
 
@@ -844,7 +844,7 @@
             left: 3px;
             bottom: 3px;
             background-color: white;
-            transition: .3s;
+            transition: transform 0.18s ease;
             border-radius: 50%;
         }
 
@@ -870,7 +870,7 @@
             align-items: center;
             justify-content: center;
             gap: 8px;
-            transition: all 0.2s ease;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
             margin-top: 6px;
         }
 
@@ -2183,8 +2183,8 @@
                         onclick="event.preventDefault(); openGreenCalendar(this.value, (val) => { this.value = val; onLogDateChange(val); })"
                         onchange="onLogDateChange(this.value)">
                     <button class="btn btn-primary" id="topRightDownloadLogsBtn"
-                        style="padding: 6px 12px; font-size: 12px; white-space: nowrap;"
-                        onclick="downloadLogsCSV()" title="Download Logs (CSV)">
+                        style="padding: 6px 12px; font-size: 12px; white-space: nowrap;" onclick="downloadLogsCSV()"
+                        title="Download Logs (CSV)">
                         <i class="fa-solid fa-download"></i> Download Logs
                     </button>
                     <button class="btn-close back-button" aria-label="Back to dashboard" title="Back"
@@ -2710,7 +2710,10 @@
             const manualValveSel = document.getElementById("manualValveSelect");
             if (manualValveSel) {
                 const cur = parseInt(manualValveSel.value, 10) || 1;
-                manualValveSel.innerHTML = buildValveOptionsHtml(cur <= vCount ? cur : 1);
+                const nextVHtml = buildValveOptionsHtml(cur <= vCount ? cur : 1);
+                if (manualValveSel.innerHTML !== nextVHtml) {
+                    manualValveSel.innerHTML = nextVHtml;
+                }
             }
             const motorWrap = document.getElementById("manualMotorSelectWrapper");
             const motorSel = document.getElementById("manualMotorSelect");
@@ -2719,9 +2722,12 @@
                 if (motors.length > 1) {
                     motorWrap.style.display = "flex";
                     const curM = parseInt(motorSel.value, 10) || 1;
-                    motorSel.innerHTML = motors.map(m =>
+                    const nextMHtml = motors.map(m =>
                         `<option value="${m.globalNum}" ${curM === m.globalNum ? "selected" : ""}>${m.displayName}</option>`
                     ).join("");
+                    if (motorSel.innerHTML !== nextMHtml) {
+                        motorSel.innerHTML = nextMHtml;
+                    }
                 } else {
                     motorWrap.style.display = "none";
                 }
@@ -3168,6 +3174,13 @@
             renderDeviceTree();
         }
 
+        function computeDeviceTreeKey() {
+            return managedDevices.map(dev => {
+                const ota = getDeviceOtaState(dev.addr);
+                return `${dev.addr}|${deviceTreeExpanded[dev.addr] !== false}|${isDeviceOnline(dev.addr)}|${dev.name}|${(dev.labels || []).join(',')}|${(dev.enabled || []).join(',')}|${ota.pct}|${ota.inProgress}|${ota.error}|${ota.statusText}`;
+            }).join('||');
+        }
+
         function toggleDeviceChannelEnabled(addr, chNum, isEnabled) {
             const dev = managedDevices.find(d => d.addr === addr);
             if (!dev) return;
@@ -3178,7 +3191,19 @@
             persistManagedDevices();
             sendDeviceConfigToESP32(addr, `SET_CHANNEL_ENABLED:${chNum}:${isEnabled ? 1 : 0}`);
             applyCustomLabelsToDOM();
-            renderDeviceTree();
+            const row = document.querySelector(`[data-ch-row="${addr}:${chNum}"]`);
+            if (row) {
+                row.style.opacity = isEnabled ? "" : "0.55";
+                row.style.background = isEnabled ? "" : "#f1f5f9";
+                const lblSpan = row.querySelector("[data-ch-status]");
+                if (lblSpan) {
+                    lblSpan.textContent = isEnabled ? "Enabled" : "Disabled";
+                    lblSpan.style.color = isEnabled ? "#059669" : "#6b7280";
+                }
+                lastDeviceTreeKey = computeDeviceTreeKey();
+            } else {
+                renderDeviceTree();
+            }
         }
 
         function saveDeviceManager() {
@@ -3264,10 +3289,7 @@
                 return;
             }
 
-            const treeKey = managedDevices.map(dev => {
-                const ota = getDeviceOtaState(dev.addr);
-                return `${dev.addr}|${deviceTreeExpanded[dev.addr] !== false}|${isDeviceOnline(dev.addr)}|${dev.name}|${(dev.labels || []).join(',')}|${(dev.enabled || []).join(',')}|${ota.pct}|${ota.inProgress}|${ota.error}|${ota.statusText}`;
-            }).join('||');
+            const treeKey = computeDeviceTreeKey();
             if (lastDeviceTreeKey === treeKey) return;
             lastDeviceTreeKey = treeKey;
             const prevScroll = container.scrollTop;
@@ -3292,7 +3314,7 @@
                             : (gMotor ? `Motor ${gMotor.globalNum}` : (gValve ? `Valve ${gValve.globalNum}` : `Channel ${ch}`));
                         const chEnabled = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
                         channelsHtml += `
-                          <div class="device-channel-row" style="${!chEnabled ? 'opacity: 0.55; background: #f1f5f9;' : ''}"
+                          <div class="device-channel-row" data-ch-row="${dev.addr}:${ch}" style="${!chEnabled ? 'opacity: 0.55; background: #f1f5f9;' : ''}"
                                ondblclick="promptRenameDeviceChannel('${dev.addr}', ${ch})"
                                ontouchend="handleTreeTouchTap(event, 'ch:${dev.addr}:${ch}', () => promptRenameDeviceChannel('${dev.addr}', ${ch}))"
                                title="Double-tap to rename & sync to NVS">
@@ -3303,7 +3325,7 @@
                             </span>
                             <div style="display: flex; align-items: center; gap: 8px;" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()">
                               ${isValveCh ? `
-                                <span style="font-size: 11px; font-weight: 700; color: ${chEnabled ? '#059669' : '#6b7280'};">${chEnabled ? 'Enabled' : 'Disabled'}</span>
+                                <span data-ch-status="1" style="font-size: 11px; font-weight: 700; color: ${chEnabled ? '#059669' : '#6b7280'};">${chEnabled ? 'Enabled' : 'Disabled'}</span>
                                 <label class="switch">
                                   <input type="checkbox" ${chEnabled ? 'checked' : ''} onchange="toggleDeviceChannelEnabled('${dev.addr}', ${ch}, this.checked)">
                                   <span class="slider"></span>
@@ -4610,7 +4632,7 @@
               </div>
 
               <div class="toggle-switch-wrapper">
-                <span style="color: ${isEnabled ? '#059669' : '#6b7280'};">${isEnabled ? 'Enabled' : 'Disabled'}</span>
+                <span data-entry-status="1" style="color: ${isEnabled ? '#059669' : '#6b7280'};">${isEnabled ? 'Enabled' : 'Disabled'}</span>
                 <label class="switch">
                   <input type="checkbox" ${isEnabled ? 'checked' : ''} onchange="toggleItemEnable(${idx}, this.checked)">
                   <span class="slider"></span>
@@ -5073,6 +5095,7 @@
           <div class="periodic-entry-card ${!isValve ? 'off-timer-card' : ''} ${!isEnabled ? 'disabled-card' : ''}"
                draggable="true"
                data-index="${idx}"
+               data-entry-id="${entry.id}"
                ondragstart="handlePeriodicDragStart(event, ${idx})"
                ondragenter="handlePeriodicDragEnter(event)"
                ondragover="handlePeriodicDragOver(event)"
@@ -5099,7 +5122,7 @@
               </div>
 
               <div class="toggle-switch-wrapper">
-                <span style="color: ${isEnabled ? '#059669' : '#6b7280'};">${isEnabled ? 'Enabled' : 'Disabled'}</span>
+                <span data-entry-status="1" style="color: ${isEnabled ? '#059669' : '#6b7280'};">${isEnabled ? 'Enabled' : 'Disabled'}</span>
                 <label class="switch">
                   <input type="checkbox" ${isEnabled ? 'checked' : ''} onchange="updatePeriodicEntryField('${entry.id}', 'enabled', this.checked)">
                   <span class="slider"></span>
@@ -5377,14 +5400,23 @@
                 updated.valveNum = parseInt(value, 10) || 1;
                 mode.entries[idx] = updated;
                 persistSchedules();
-                renderPeriodicEditor();
                 return;
             }
             if (field === 'enabled') {
                 updated.enabled = !!value;
                 mode.entries[idx] = updated;
                 persistSchedules();
-                renderPeriodicEditor();
+                const card = document.querySelector(`.periodic-entry-card[data-entry-id="${entryId}"]`);
+                if (card) {
+                    card.classList.toggle("disabled-card", !updated.enabled);
+                    const stSpan = card.querySelector("[data-entry-status]");
+                    if (stSpan) {
+                        stSpan.textContent = updated.enabled ? "Enabled" : "Disabled";
+                        stSpan.style.color = updated.enabled ? "#059669" : "#6b7280";
+                    }
+                } else {
+                    renderPeriodicEditor();
+                }
                 updateSettingsDescriptions();
                 return;
             }
@@ -5449,6 +5481,21 @@
             }
         }
 
+        function updatePeriodicStartStopBtnUI() {
+            const mode = periodicModes[activePeriodicKey];
+            const startStopBtn = document.getElementById("periodicEditorStartStopBtn");
+            if (!startStopBtn || !mode) return;
+            startStopBtn.style.fontSize = "12px";
+            startStopBtn.style.padding = "6px 12px";
+            if (mode.running) {
+                startStopBtn.className = "btn btn-danger";
+                setHtmlIfChanged(startStopBtn, '<i class="fa-solid fa-stop"></i> Stop Schedule');
+            } else {
+                startStopBtn.className = "btn btn-primary";
+                setHtmlIfChanged(startStopBtn, '<i class="fa-solid fa-play"></i> Start Schedule');
+            }
+        }
+
         function togglePeriodicModeEnabled(isEnabled) {
             const mode = periodicModes[activePeriodicKey];
             mode.enabled = isEnabled;
@@ -5456,7 +5503,7 @@
                 stopPeriodicMode(activePeriodicKey, true);
             }
             persistSchedules();
-            renderPeriodicEditor();
+            updatePeriodicStartStopBtnUI();
             updateSettingsDescriptions();
         }
 
@@ -5467,7 +5514,7 @@
             } else {
                 startPeriodicMode(activePeriodicKey);
             }
-            renderPeriodicEditor();
+            updatePeriodicStartStopBtnUI();
             updateSettingsDescriptions();
         }
 
@@ -5535,7 +5582,7 @@
             const body = document.getElementById("periodicRunModalBody");
             const nowMs = Date.now();
 
-            body.innerHTML = ["periodic1", "periodic2"].map((key) => {
+            setHtmlIfChanged(body, ["periodic1", "periodic2"].map((key) => {
                 const mode = periodicModes[key];
                 const title = getModeLabel(key);
                 const sorted = getChronologicalEntries(mode.entries);
@@ -5560,7 +5607,7 @@
             </div>
           </div>
         `;
-            }).join('');
+            }).join(''));
 
             openModal('periodicRunModal');
         }
@@ -6274,4 +6321,4 @@
     </script>
 </body>
 
-</html> 
+</html>

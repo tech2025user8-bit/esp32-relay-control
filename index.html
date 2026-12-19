@@ -126,7 +126,7 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.2s;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
             white-space: nowrap;
             flex-shrink: 0;
             max-width: 100%;
@@ -1524,6 +1524,17 @@
                 padding: 14px;
             }
         }
+/* ===== Anti-flicker overrides ===== */
+.motor-card-interactive { transition: border-color .15s ease, background-color .15s ease; }
+.motor-card-interactive:hover { transform: none; border-color: #a7f3d0; }
+.online-device-chip { transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.packed-setting-card { transition: background-color .15s ease, border-color .15s ease; }
+.packed-setting-card:hover { transform: none; }
+.modal-container { transition: none; }
+.modal-overlay:not(.active):not(.fullscreen-overlay) .modal-container { transform: none; }
+.slider, .slider:before { transition: background-color .15s ease, transform .15s ease; }
+.card, .status-bar, .next-valve-section-card, .device-tree-card, .device-channel-row { contain: layout paint; }
+#deviceTreeContainer, #dynamicPeriodicList, #periodicScheduleEntriesList { overflow-anchor: none; }
     </style>
 </head>
 
@@ -2787,6 +2798,10 @@
         }
 
         function applyCustomLabelsToDOM() {
+            scheduleRender({ labels: true, structure: true, strip: true, dropdown: true, tree: true, treeState: true, valves: true, motor: true, editors: true });
+        }
+
+        function refreshLabelsText() {
             setTextIfChanged("motorCardTitle", getMotorLabel(1));
             setTextIfChanged("actionManualModeTitle", getModeLabel("manual"));
             setTextIfChanged("manualModeModalTitle", `${getModeLabel("manual")} Setup`);
@@ -2801,40 +2816,13 @@
             setTextIfChanged("settingsPeriodic1Title", getModeLabel("periodic1"));
             setTextIfChanged("settingsPeriodic2Title", getModeLabel("periodic2"));
             setTextIfChanged("settingsDeviceManagerDesc", `${managedDevices.length} device(s) configured • Expand & double-tap to rename`);
-
-            syncDynamicChannelUI();
-            renderOnlineDevicesStrip();
-
             if (systemState.activeValve) {
                 setTextIfChanged("fieldValvesLastRunText", `${getValveLabel(systemState.activeValve)} (${systemState.valves[systemState.activeValve]?.lastRun || ''})`);
             }
             lastActiveValveRenderKey = null;
             lastMotorUIKey = null;
-            renderActiveValveDisplay();
-            updateMotorUI(systemState.motorState === "ON");
-            if (typeof requestAllDevicesStatusSync === "function") {
-                requestAllDevicesStatusSync(true);
-            }
             updateCyclicSummaries();
             updateSettingsDescriptions();
-
-            if (document.getElementById("cyclicEditorModal")?.classList.contains("active")) {
-                setTextIfChanged("cyclicEditorTitle", `Configure ${getModeLabel(activePackKey)}`);
-                renderPeriodicSequenceCards();
-            }
-            if (document.getElementById("periodicEditorModal")?.classList.contains("active")) {
-                setTextIfChanged("periodicEditorTitle", `Configure ${getModeLabel(activePeriodicKey)}`);
-                renderPeriodicEditor();
-            }
-            if (document.getElementById("periodicRunModal")?.classList.contains("active")) {
-                openPeriodicRunModal();
-            }
-            if (document.getElementById("startStepPickerModal")?.classList.contains("active")) {
-                renderStartStepPickerList(activePackKey);
-            }
-            if (document.getElementById("deviceManagerModal")?.classList.contains("active")) {
-                renderDeviceTree();
-            }
         }
 
         /* Double-Tap Helper (Desktop + Mobile Touch) */
@@ -3102,10 +3090,16 @@
             filterAvailableDevicesDropdown();
         }
 
+        function setSelectHtml(sel, html) {
+            if (sel && sel.innerHTML !== html) {
+                sel.innerHTML = html;
+            }
+        }
+
         function filterAvailableDevicesDropdown() {
             const q = (document.getElementById("deviceSearchInput")?.value || "").trim().toLowerCase();
             const sel = document.getElementById("addDeviceSelect");
-            if (!sel) return;
+            if (!sel || document.activeElement === sel) return;
 
             /* Show ONLY devices that are currently ONLINE and not already added to Device Manager */
             const available = discoveredCatalog.filter(dev =>
@@ -3118,11 +3112,11 @@
             });
 
             if (available.length === 0) {
-                sel.innerHTML = `<option value="">No online devices available</option>`;
+                setSelectHtml(sel, `<option value="">No online devices available</option>`);
                 return;
             }
             if (matches.length === 0) {
-                sel.innerHTML = `<option value="">No matching online devices found</option>`;
+                setSelectHtml(sel, `<option value="">No matching online devices found</option>`);
                 return;
             }
 
@@ -3132,7 +3126,7 @@
                     : (dev.role === "MOTOR" ? `${dev.channels} Motor(s)` : `${dev.channels} Valve(s)`);
                 return `<option value="${dev.addr}">${dev.addr} — ${dev.name} (${chLabel})</option>`;
             }).join("");
-            if (sel.innerHTML !== nextHtml) sel.innerHTML = nextHtml;
+            setSelectHtml(sel, nextHtml);
         }
 
         function addSelectedDevice() {
@@ -3174,14 +3168,8 @@
             renderDeviceTree();
         }
 
-        function computeDeviceTreeKey() {
-            return managedDevices.map(dev => {
-                const ota = getDeviceOtaState(dev.addr);
-                return `${dev.addr}|${deviceTreeExpanded[dev.addr] !== false}|${isDeviceOnline(dev.addr)}|${dev.name}|${(dev.labels || []).join(',')}|${(dev.enabled || []).join(',')}|${ota.pct}|${ota.inProgress}|${ota.error}|${ota.statusText}`;
-            }).join('||');
-        }
-
         function toggleDeviceChannelEnabled(addr, chNum, isEnabled) {
+            markInteraction(800);
             const dev = managedDevices.find(d => d.addr === addr);
             if (!dev) return;
             if (!Array.isArray(dev.enabled)) {
@@ -3190,18 +3178,8 @@
             dev.enabled[chNum - 1] = !!isEnabled;
             persistManagedDevices();
             sendDeviceConfigToESP32(addr, `SET_CHANNEL_ENABLED:${chNum}:${isEnabled ? 1 : 0}`);
-            const row = document.querySelector(`[data-ch-row="${addr}:${chNum}"]`);
-            if (row) {
-                row.style.opacity = isEnabled ? "" : "0.55";
-                row.style.background = isEnabled ? "" : "#f1f5f9";
-                const lblSpan = row.querySelector("[data-ch-status]");
-                if (lblSpan) {
-                    lblSpan.textContent = isEnabled ? "Enabled" : "Disabled";
-                    lblSpan.style.color = isEnabled ? "#059669" : "#6b7280";
-                }
-                lastDeviceTreeKey = computeDeviceTreeKey();
-            }
-            applyCustomLabelsToDOM();
+            patchDeviceTreeState();
+            scheduleRender({ structure: true, editors: true });
         }
 
         function saveDeviceManager() {
@@ -3274,28 +3252,41 @@
             }
         }
 
-        let lastDeviceTreeKey = null;
+        let lastDeviceStructureKey = null;
+
+        function deviceStructureKey() {
+            return managedDevices.map(dev =>
+                `${dev.addr}|${dev.role}|${dev.channels}|${dev.name}|${(dev.labels || []).join(',')}|${deviceTreeExpanded[dev.addr] !== false}`
+            ).join('||');
+        }
+
         function renderDeviceTree() {
             const container = document.getElementById("deviceTreeContainer");
             if (!container) return;
 
             if (managedDevices.length === 0) {
-                if (lastDeviceTreeKey !== "EMPTY") {
-                    lastDeviceTreeKey = "EMPTY";
+                if (lastDeviceStructureKey !== "EMPTY") {
+                    lastDeviceStructureKey = "EMPTY";
                     container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px;">No devices added. Click "+ Add Device" above.</div>`;
                 }
                 return;
             }
 
-            const treeKey = computeDeviceTreeKey();
-            if (lastDeviceTreeKey === treeKey) return;
-            lastDeviceTreeKey = treeKey;
-            const prevScroll = container.scrollTop;
+            const key = deviceStructureKey();
+            if (lastDeviceStructureKey !== key) {
+                lastDeviceStructureKey = key;
+                const prevScroll = container.scrollTop;
+                container.innerHTML = buildDeviceTreeHtml();
+                container.scrollTop = prevScroll;
+            }
+            patchDeviceTreeState();
+        }
 
+        function buildDeviceTreeHtml() {
             const globalValves = getGlobalValveChannels();
             const globalMotors = getGlobalMotorChannels();
 
-            container.innerHTML = managedDevices.map(dev => {
+            return managedDevices.map(dev => {
                 const expanded = deviceTreeExpanded[dev.addr] !== false;
                 const chCount = Math.max(1, parseInt(dev.channels, 10) || 1);
                 const devOnline = isDeviceOnline(dev.addr);
@@ -3383,7 +3374,61 @@
                     ${expanded ? `<div class="device-tree-children">${channelsHtml}${otaBoxHtml}</div>` : ''}
                   </div>`;
             }).join("");
-            container.scrollTop = prevScroll;
+        }
+
+        function patchDeviceTreeState() {
+            managedDevices.forEach(dev => {
+                const devOnline = isDeviceOnline(dev.addr);
+                const pill = document.querySelector(`.device-tree-card [data-tree-status="${dev.addr}"]`);
+                if (pill) {
+                    const nextClass = `status-pill ${devOnline ? 'online' : 'offline'}`;
+                    if (pill.className !== nextClass) pill.className = nextClass;
+                }
+
+                const otaSt = getDeviceOtaState(dev.addr);
+                const fill = document.getElementById(`otaProgressFill_${dev.addr}`);
+                if (fill) {
+                    const nextW = `${otaSt.pct}%`;
+                    if (fill.style.width !== nextW) fill.style.width = nextW;
+                    const nextFillCls = `ota-progress-fill ${otaSt.error ? 'error' : ''}`.trim();
+                    if (fill.className !== nextFillCls) fill.className = nextFillCls;
+                }
+                setTextIfChanged(`otaProgressPct_${dev.addr}`, `${otaSt.pct}%`);
+                const stEl = document.getElementById(`otaStatusText_${dev.addr}`);
+                if (stEl) {
+                    if (stEl.textContent !== otaSt.statusText) stEl.textContent = otaSt.statusText;
+                    const nextColor = otaSt.error ? '#dc2626' : '#334155';
+                    if (stEl.style.color !== nextColor) stEl.style.color = nextColor;
+                }
+                const btn = document.getElementById(`otaUpdateBtn_${dev.addr}`);
+                if (btn) {
+                    const shouldDisable = !devOnline || otaSt.inProgress;
+                    if (btn.disabled !== shouldDisable) btn.disabled = shouldDisable;
+                }
+
+                const chCount = Math.max(1, parseInt(dev.channels, 10) || 1);
+                for (let ch = 1; ch <= chCount; ch++) {
+                    const row = document.querySelector(`[data-ch-row="${dev.addr}:${ch}"]`);
+                    if (!row) continue;
+                    const chEnabled = !Array.isArray(dev.enabled) || dev.enabled[ch - 1] !== false;
+                    const nextOpacity = chEnabled ? "" : "0.55";
+                    const nextBg = chEnabled ? "" : "#f1f5f9";
+                    if (row.style.opacity !== nextOpacity) row.style.opacity = nextOpacity;
+                    if (row.style.background !== nextBg) row.style.background = nextBg;
+
+                    const cb = row.querySelector('input[type="checkbox"]');
+                    if (cb && document.activeElement !== cb && cb.checked !== chEnabled) {
+                        cb.checked = chEnabled;
+                    }
+                    const lblSpan = row.querySelector("[data-ch-status]");
+                    if (lblSpan) {
+                        const nextTxt = chEnabled ? "Enabled" : "Disabled";
+                        const nextClr = chEnabled ? "#059669" : "#6b7280";
+                        if (lblSpan.textContent !== nextTxt) lblSpan.textContent = nextTxt;
+                        if (lblSpan.style.color !== nextClr) lblSpan.style.color = nextClr;
+                    }
+                }
+            });
         }
 
         function handleIncomingDeviceInfo(rawPayload) {
@@ -3417,6 +3462,99 @@
         }
 
         let mqttClient = null;
+        let interactionUntil = 0;
+        let renderFlags = { labels: false, structure: false, strip: false, dropdown: false, tree: false, treeState: false, valves: false, motor: false, editors: false };
+        let renderScheduled = false;
+        let deferTimer = null;
+
+        function markInteraction(ms = 500) {
+            interactionUntil = Math.max(interactionUntil, Date.now() + ms);
+        }
+
+        function isUserBusy() {
+            if (Date.now() < interactionUntil) return true;
+            const ae = document.activeElement;
+            if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.closest(".modal-container")) {
+                return true;
+            }
+            return false;
+        }
+
+        function renderOpenEditorsIfIdle() {
+            if (document.getElementById("cyclicEditorModal")?.classList.contains("active")) {
+                setTextIfChanged("cyclicEditorTitle", `Configure ${getModeLabel(activePackKey)}`);
+                renderPeriodicSequenceCards();
+            }
+            if (document.getElementById("periodicEditorModal")?.classList.contains("active")) {
+                setTextIfChanged("periodicEditorTitle", `Configure ${getModeLabel(activePeriodicKey)}`);
+                renderPeriodicEditor();
+            }
+            if (document.getElementById("periodicRunModal")?.classList.contains("active")) {
+                openPeriodicRunModal();
+            }
+            if (document.getElementById("startStepPickerModal")?.classList.contains("active")) {
+                renderStartStepPickerList(activePackKey);
+            }
+        }
+
+        function scheduleRender(flags = {}) {
+            Object.keys(flags).forEach(k => {
+                if (flags[k] && Object.prototype.hasOwnProperty.call(renderFlags, k)) {
+                    renderFlags[k] = true;
+                }
+            });
+            if (!renderScheduled) {
+                renderScheduled = true;
+                requestAnimationFrame(flushRender);
+            }
+        }
+
+        function flushRender() {
+            renderScheduled = false;
+            const f = { ...renderFlags };
+            Object.keys(renderFlags).forEach(k => { renderFlags[k] = false; });
+
+            if (isUserBusy()) {
+                const deferred = {};
+                if (f.tree) deferred.tree = true;
+                if (f.dropdown) deferred.dropdown = true;
+                if (f.editors) deferred.editors = true;
+                if (Object.keys(deferred).length > 0) {
+                    Object.assign(renderFlags, deferred);
+                    if (!deferTimer) {
+                        deferTimer = setTimeout(() => {
+                            deferTimer = null;
+                            scheduleRender({});
+                        }, 300);
+                    }
+                }
+                f.tree = false;
+                f.dropdown = false;
+                f.editors = false;
+            }
+
+            if (f.labels) refreshLabelsText();
+            if (f.structure) syncDynamicChannelUI();
+            if (f.strip) renderOnlineDevicesStrip();
+            if (f.dropdown) filterAvailableDevicesDropdown();
+            if (f.tree) renderDeviceTree();
+            if (f.treeState && !f.tree) patchDeviceTreeState();
+            if (f.valves) renderActiveValveDisplay();
+            if (f.motor) updateMotorUI(systemState.motorState === "ON");
+            if (f.editors) renderOpenEditorsIfIdle();
+        }
+
+        document.addEventListener("pointerdown", (e) => {
+            if (e.target && e.target.closest && e.target.closest(".modal-container")) {
+                markInteraction(500);
+            }
+        }, true);
+
+        document.addEventListener("focusout", () => {
+            if (renderFlags.tree || renderFlags.dropdown || renderFlags.editors) {
+                scheduleRender({});
+            }
+        }, true);
 
         let systemState = {
             motorState: "OFF",
@@ -3905,14 +4043,16 @@
             });
         }
 
+        let lastOnlineSnapshot = "";
+
         function refreshEspDeviceBadge() {
-            renderOnlineDevicesStrip();
-            if (document.getElementById("addDevicePanel")?.style.display !== "none") {
-                filterAvailableDevicesDropdown();
-            }
-            if (document.getElementById("deviceManagerModal")?.classList.contains("active")) {
-                updateDeviceOnlinePillsInTree();
-            }
+            const addrs = new Set();
+            (discoveredCatalog || []).forEach(d => { if (d && d.addr) addrs.add(d.addr); });
+            (managedDevices || []).forEach(d => { if (d && d.addr) addrs.add(d.addr); });
+            const snapshot = `${isBrokerConnected ? 1 : 0}|` + Array.from(addrs).sort().map(a => `${a}:${isDeviceOnline(a) ? 1 : 0}`).join(",");
+            if (snapshot === lastOnlineSnapshot) return;
+            lastOnlineSnapshot = snapshot;
+            scheduleRender({ strip: true, dropdown: true, treeState: true });
         }
 
         function connectMQTT() {
@@ -4325,6 +4465,7 @@
 
         function updateModalValveBadges(vNum) {
             const modalBadge = document.getElementById(`modalVBadge${vNum}`);
+            if (!modalBadge || !systemState.valves[vNum]) return;
             if (systemState.valves[vNum].state === "OPEN") {
                 modalBadge.className = "status-pill online"; modalBadge.innerText = "OPEN";
             } else {
@@ -5008,7 +5149,7 @@
             else mode.repeatConfig[field] = value;
 
             persistSchedules();
-            renderPeriodicEditor();
+            scheduleRender({ editors: true });
             updateSettingsDescriptions();
         }
 
@@ -5413,7 +5554,7 @@
                         stSpan.style.color = updated.enabled ? "#059669" : "#6b7280";
                     }
                 } else {
-                    renderPeriodicEditor();
+                    scheduleRender({ editors: true });
                 }
                 updateSettingsDescriptions();
                 return;
@@ -5441,7 +5582,7 @@
             /* Chain subsequent valve entries' start & end times from this entry's end time */
             recalculatePeriodicChain(activePeriodicKey, idx + 1);
             persistSchedules();
-            renderPeriodicEditor();
+            scheduleRender({ editors: true });
             updateSettingsDescriptions();
         }
 

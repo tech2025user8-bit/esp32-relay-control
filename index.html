@@ -3120,12 +3120,13 @@
                 return;
             }
 
-            sel.innerHTML = matches.map(dev => {
+            const nextHtml = matches.map(dev => {
                 const chLabel = dev.role === "COMBINED"
                     ? `1 Motor + ${Math.max(1, (dev.channels || 5) - 1)} Valve(s)`
                     : (dev.role === "MOTOR" ? `${dev.channels} Motor(s)` : `${dev.channels} Valve(s)`);
                 return `<option value="${dev.addr}">${dev.addr} — ${dev.name} (${chLabel})</option>`;
             }).join("");
+            if (sel.innerHTML !== nextHtml) sel.innerHTML = nextHtml;
         }
 
         function addSelectedDevice() {
@@ -3250,14 +3251,26 @@
             }
         }
 
+        let lastDeviceTreeKey = null;
         function renderDeviceTree() {
             const container = document.getElementById("deviceTreeContainer");
             if (!container) return;
 
             if (managedDevices.length === 0) {
-                container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px;">No devices added. Click "+ Add Device" above.</div>`;
+                if (lastDeviceTreeKey !== "EMPTY") {
+                    lastDeviceTreeKey = "EMPTY";
+                    container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px;">No devices added. Click "+ Add Device" above.</div>`;
+                }
                 return;
             }
+
+            const treeKey = managedDevices.map(dev => {
+                const ota = getDeviceOtaState(dev.addr);
+                return `${dev.addr}|${deviceTreeExpanded[dev.addr] !== false}|${isDeviceOnline(dev.addr)}|${dev.name}|${(dev.labels || []).join(',')}|${(dev.enabled || []).join(',')}|${ota.pct}|${ota.inProgress}|${ota.error}|${ota.statusText}`;
+            }).join('||');
+            if (lastDeviceTreeKey === treeKey) return;
+            lastDeviceTreeKey = treeKey;
+            const prevScroll = container.scrollTop;
 
             const globalValves = getGlobalValveChannels();
             const globalMotors = getGlobalMotorChannels();
@@ -3350,6 +3363,7 @@
                     ${expanded ? `<div class="device-tree-children">${channelsHtml}${otaBoxHtml}</div>` : ''}
                   </div>`;
             }).join("");
+            container.scrollTop = prevScroll;
         }
 
         function handleIncomingDeviceInfo(rawPayload) {
@@ -4546,7 +4560,20 @@
 
         function toggleItemEnable(idx, isChecked) {
             cyclicPacks[activePackKey][idx].enabled = isChecked;
-            renderPeriodicSequenceCards();
+            const card = document.querySelector(`#dynamicPeriodicList .dynamic-item-card[data-index="${idx}"]`);
+            if (card) {
+                card.classList.toggle("disabled-card", !isChecked);
+                const statusSpan = card.querySelector(".toggle-switch-wrapper > span");
+                if (statusSpan) {
+                    statusSpan.textContent = isChecked ? "Enabled" : "Disabled";
+                    statusSpan.style.color = isChecked ? "#059669" : "#6b7280";
+                }
+                updatePeriodicCalculations();
+                updateCyclicSummaries();
+                updateSettingsDescriptions();
+            } else {
+                renderPeriodicSequenceCards();
+            }
         }
 
         function renderPeriodicSequenceCards() {
@@ -6247,4 +6274,4 @@
     </script>
 </body>
 
-</html>
+</html> 

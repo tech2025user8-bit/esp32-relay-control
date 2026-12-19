@@ -4178,8 +4178,8 @@
             mqttClient.send(msg);
         }
 
-        function sendMotorCommandDedup(state, durationSec = 0) {
-            if (lastCommandSent.motor === state && systemState.motorState === state && durationSec <= 0) return;
+        function sendMotorCommandDedup(state, durationSec = 0, force = false) {
+            if (!force && lastCommandSent.motor === state && systemState.motorState === state && durationSec <= 0) return;
             lastCommandSent.motor = state;
             let motorAddr = null;
             if (systemState.activeValve) {
@@ -4531,18 +4531,25 @@
             if (!systemState.valves[newValveNum]) {
                 systemState.valves[newValveNum] = { state: "CLOSED" };
             }
+            const motorAlreadyOn = (systemState.motorState === "ON");
             if (oldV) {
                 systemState.transitionValves = { oldV, newV: newValveNum };
                 renderActiveValveDisplay();
                 sendValveCommandDedup(newValveNum, "ON", true);
                 systemState.valves[newValveNum].state = "OPEN";
+                if (!motorAlreadyOn) {
+                    sendMotorCommandDedup("ON", motorDurationSec, true);
+                }
 
                 transitionTimerHandle = setTimeout(() => {
                     oldValves.forEach(v => {
                         sendValveCommandDedup(v, "OFF", true);
                         if (systemState.valves[v]) systemState.valves[v].state = "CLOSED";
                     });
-                    sendMotorCommandDedup("ON", motorDurationSec);
+                    if (!motorAlreadyOn) {
+                        const refreshedSec = motorDurationSec > 5 ? (motorDurationSec - 5) : motorDurationSec;
+                        sendMotorCommandDedup("ON", refreshedSec, true);
+                    }
                     systemState.transitionValves = null;
                     transitionTimerHandle = null;
                     renderActiveValveDisplay();
@@ -4555,7 +4562,7 @@
                 renderActiveValveDisplay();
 
                 transitionTimerHandle = setTimeout(() => {
-                    sendMotorCommandDedup("ON", motorDurationSec);
+                    sendMotorCommandDedup("ON", motorDurationSec, true);
                     transitionTimerHandle = null;
                     if (callback) callback();
                 }, HYDRAULIC_TRANSITION_MS);
@@ -5767,6 +5774,41 @@
             return todayWin;
         }
 
+        function getPeriodicContiguousBlockEndTs(list, rw, todayISO, nowMs, initialEndTs) {
+            let blockEndTs = initialEndTs;
+            const maxV = Math.max(4, getActiveValveCount());
+            const windows = [];
+            for (const raw of list) {
+                const e = normalizePeriodicEntry(raw);
+                if (e.enabled === false || e.type === 'OFF_TIMER') continue;
+                if (e.valveNum < 1 || e.valveNum > maxV || !isValveEnabled(e.valveNum)) continue;
+                windows.push(resolvePeriodicEvalWindow(e, rw, todayISO, nowMs));
+            }
+            windows.sort((a, b) => a.startTs - b.startTs);
+            let extended = true;
+            while (extended) {
+                extended = false;
+                for (const w of windows) {
+                    if (w.startTs <= blockEndTs && w.endTs > blockEndTs) {
+                        blockEndTs = w.endTs;
+                        extended = true;
+                    }
+                }
+            }
+            return blockEndTs;
+        }
+
+        function getCyclicContiguousBlockSec(activeSequence, startIdx) {
+            if (!Array.isArray(activeSequence) || activeSequence.length === 0) return 0;
+            let total = 0;
+            for (let offset = 0; offset < activeSequence.length; offset++) {
+                const item = activeSequence[(startIdx + offset) % activeSequence.length];
+                if (!item || item.type !== 'VALVE') break;
+                total += (item.hr * 3600) + (item.min * 60);
+            }
+            return total;
+        }
+
         function evaluatePeriodicSchedules(forceSync = false, nowMsOverride = null) {
             const nowMs = (typeof nowMsOverride === "number" && !Number.isNaN(nowMsOverride)) ? nowMsOverride : Date.now();
             const nowObj = new Date(nowMs);
@@ -5818,6 +5860,8 @@
                             activeValveEntries.push(entry);
                             activeEndTs = endTs;
                             const remSec = Math.max(1, Math.floor((endTs - nowMs) / 1000));
+                            const blockEndTs = getPeriodicContiguousBlockEndTs(list, rw, todayISO, nowMs, endTs);
+                            const blockRemSec = Math.max(remSec, Math.floor((blockEndTs - nowMs) / 1000));
                             if (!executedEventTokens.has(onToken) || forceSync) {
                                 executedEventTokens.add(onToken);
                                 persistExecutedTokens();
@@ -5828,7 +5872,7 @@
                                 systemState.activePeriodicModeKey = modeKey;
                                 switchActiveValveInterlocked(entry.valveNum, () => {
                                     updateMotorUI(true);
-                                }, remSec);
+                                }, blockRemSec);
                             }
                             if (systemState.currentMode === "PERIODIC" && !mainCountdownInterval) {
                                 systemState.lastRemainingSec = remSec;
@@ -6156,9 +6200,16 @@
             document.getElementById("nextValveName").innerText = nextItem.type === 'VALVE' ? getValveLabel(nextItem.valveNum) : `OFF TIME Rest`;
 
             if (currentItem.type === 'VALVE') {
-                switchActiveValveInterlocked(currentItem.valveNum, () => {
+                const blockSec = Math.max(durationSec, getCyclicContiguousBlockSec(activeSequence, targetIdx));
+                const motorAlreadyOn = (systemState.motorState === "ON");
+                if (motorAlreadyOn) {
                     startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
-                }, durationSec);
+                    switchActiveValveInterlocked(currentItem.valveNum, null, blockSec);
+                } else {
+                    switchActiveValveInterlocked(currentItem.valveNum, () => {
+                        startCountdownTimer(durationSec, () => executePeriodicSequenceStep(targetIdx + 1));
+                    }, blockSec);
+                }
             } else {
                 closeActiveValveWithHydraulicSafety(() => {
                     systemState.activeValve = null;

@@ -4258,17 +4258,25 @@
                                 if (latest && latest.ev === 1) nvsMotorOn = true;
                                 else if (latest && (latest.ev === 2 || latest.ev === 3 || latest.ev === 4)) nvsMotorOn = false;
                             }
-                            if (nvsMotorOn === true && systemState.motorState !== "ON") {
-                                lastCommandSent.motor = "ON";
-                                systemState.motorState = "ON";
-                                if (!systemState.motorSessionStartTimestamp) {
-                                    systemState.motorSessionStartTimestamp = new Date();
+                            if (nvsMotorOn === true) {
+                                systemState.activeMotorAddr = logAddr;
+                                if (systemState.motorState !== "ON") {
+                                    lastCommandSent.motor = "ON";
+                                    systemState.motorState = "ON";
+                                    if (!systemState.motorSessionStartTimestamp) {
+                                        systemState.motorSessionStartTimestamp = new Date();
+                                    }
+                                    updateMotorUI(true);
                                 }
-                                updateMotorUI(true);
-                            } else if (nvsMotorOn === false && systemState.motorState === "ON" && !mainCountdownInterval) {
-                                lastCommandSent.motor = "OFF";
-                                systemState.motorState = "OFF";
-                                updateMotorUI(false);
+                            } else if (nvsMotorOn === false && systemState.motorState === "ON") {
+                                const sameDevice = (!systemState.activeMotorAddr || systemState.activeMotorAddr === logAddr);
+                                const localRunActive = !!mainCountdownInterval || (systemState.currentMode === "PERIODIC" && !!systemState.activeValve);
+                                if (sameDevice && !localRunActive && (systemState.lastRemainingSec || 0) <= 0) {
+                                    lastCommandSent.motor = "OFF";
+                                    systemState.motorState = "OFF";
+                                    systemState.activeMotorAddr = null;
+                                    updateMotorUI(false);
+                                }
                             }
                         }
                     }
@@ -4314,20 +4322,25 @@
             if (payload.startsWith("MOTOR_REM:")) {
                 const remSec = parseInt(payload.split(":")[1], 10);
                 if (!Number.isNaN(remSec)) {
-                    systemState.lastRemainingSec = remSec;
-                    if (remSec > 0 && systemState.motorState !== "ON") {
-                        lastCommandSent.motor = "ON";
-                        systemState.motorState = "ON";
-                        if (!systemState.motorSessionStartTimestamp) {
-                            systemState.motorSessionStartTimestamp = nowObj;
+                    const localTimerOwnsUI = !!mainCountdownInterval || (systemState.currentMode === "PERIODIC" && !!systemState.activeValve);
+                    if (remSec > 0) {
+                        systemState.lastRemainingSec = remSec;
+                        systemState.lastMotorRemAt = Date.now();
+                        systemState.activeMotorAddr = sourceMotorAddr;
+                        if (systemState.motorState !== "ON") {
+                            lastCommandSent.motor = "ON";
+                            systemState.motorState = "ON";
+                            if (!systemState.motorSessionStartTimestamp) {
+                                systemState.motorSessionStartTimestamp = nowObj;
+                            }
+                            updateMotorUI(true);
                         }
-                        updateMotorUI(true);
+                    } else if (!localTimerOwnsUI) {
+                        systemState.lastRemainingSec = 0;
                     }
-                    if (systemState.motorState === "ON" || remSec > 0) {
+                    if (!mainCountdownInterval && (remSec > 0 || !localTimerOwnsUI) && (systemState.motorState === "ON" || remSec > 0)) {
                         const formatted = formatTimerSec(remSec);
-                        if (!mainCountdownInterval) {
-                            setTextIfChanged("motorRemainingTime", formatted);
-                        }
+                        setTextIfChanged("motorRemainingTime", formatted);
                         setTextIfChanged("activeValveRemainingText", formatted);
                     }
                 }
@@ -4342,6 +4355,7 @@
             if (payload === "MOTOR_ON") {
                 const wasOn = systemState.motorState === "ON";
                 lastCommandSent.motor = "ON";
+                systemState.activeMotorAddr = sourceMotorAddr;
                 if (!wasOn && !systemState.motorSessionStartTimestamp) {
                     systemState.motorSessionStartTimestamp = nowObj;
                 }
@@ -4351,6 +4365,12 @@
                 }
                 updateMotorUI(true);
             } else if (payload === "MOTOR_OFF") {
+                if (systemState.motorState === "ON" && systemState.activeMotorAddr && systemState.activeMotorAddr !== sourceMotorAddr) {
+                    return;
+                }
+                if (systemState.motorState === "ON" && systemState.lastMotorRemAt && (Date.now() - systemState.lastMotorRemAt) < 2500 && (systemState.lastRemainingSec || 0) > 2 && !hydraulicShutdownInProgress) {
+                    return;
+                }
                 const wasOn = systemState.motorState === "ON";
                 lastCommandSent.motor = "OFF";
                 if (wasOn && systemState.motorSessionStartTimestamp) {
@@ -4360,6 +4380,7 @@
                     systemState.motorSessionStartTimestamp = null;
                 }
                 systemState.motorState = "OFF";
+                systemState.activeMotorAddr = null;
                 systemState.lastRemainingSec = 0;
                 if (wasOn) {
                     addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`, sourceMotorAddr);

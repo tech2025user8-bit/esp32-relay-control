@@ -2891,15 +2891,29 @@
             return null;
         }
 
-        function clearUserRunRecord(userId) {
+        function clearUserUiTicker(userId = activeUserId) {
             const rt = getRuntimeState(userId);
-            rt.runRecord = null;
-            rt.motorSyncingZero = false;
             if (rt.uiTickerInterval) {
                 clearInterval(rt.uiTickerInterval);
                 rt.uiTickerInterval = null;
             }
+        }
+
+        function clearUserRunRecord(userId) {
+            const rt = getRuntimeState(userId);
+            rt.runRecord = null;
+            rt.motorSyncingZero = false;
+            clearUserUiTicker(userId);
             try { localStorage.removeItem(userScopedKey(STORAGE_KEY_RUN_RECORD, userId)); } catch (e) { }
+        }
+
+        function setElementTextContentIfChanged(id, txt) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const next = String(txt);
+            if (el.textContent !== next) {
+                el.textContent = next;
+            }
         }
 
         function updateRunDisplaysFromTimestamps(userId = activeUserId) {
@@ -2911,45 +2925,53 @@
 
             if (!rec && rt.motorState !== "ON" && !rt.activeValve) {
                 if (!isInitialDeviceSyncing) {
-                    setTextIfChanged("motorRemainingTime", "--:--");
-                    if (nextCard) nextCard.style.display = "none";
+                    setElementTextContentIfChanged("motorRemainingTime", "--:--");
+                    if (nextCard && nextCard.style.display !== "none") {
+                        nextCard.style.display = "none";
+                    }
                 }
                 return;
             }
 
-            let remSec = 0;
-            if (rec && rec.stepEndTs > 0) {
-                remSec = Math.max(0, Math.floor((rec.stepEndTs - now) / 1000));
-            } else if (rt.lastRemainingSec > 0) {
-                remSec = Math.max(0, Math.floor(rt.lastRemainingSec));
-            }
-            rt.lastRemainingSec = remSec;
+            const stepEndTs = (rec && Number.isFinite(Number(rec.stepEndTs))) ? Number(rec.stepEndTs) : 0;
+            const nextStartTs = (rec && Number.isFinite(Number(rec.nextStartTs))) ? Number(rec.nextStartTs) : 0;
+            const motorRemSec = stepEndTs > 0 ? Math.max(0, Math.floor((stepEndTs - now) / 1000)) : 0;
+            const localExpired = stepEndTs <= now;
 
-            if (rt.motorSyncingZero && rt.motorState === "ON" && remSec === 0) {
-                const curText = document.getElementById("motorRemainingTime")?.innerText || "";
-                const fallbackText = (curText && curText !== "00:00" && curText !== "--:--") ? curText : "Syncing";
-                setTextIfChanged("motorRemainingTime", fallbackText);
-                setTextIfChanged("activeValveRemainingText", fallbackText);
-            } else {
-                const formatted = formatTimerSec(remSec);
-                setTextIfChanged("motorRemainingTime", formatted);
-                setTextIfChanged("activeValveRemainingText", formatted);
+            if (rt.motorSyncingZero && rt.motorState === "ON" && localExpired) {
+                setElementTextContentIfChanged("motorRemainingTime", "Syncing");
+                if (rt.activeValve) {
+                    setElementTextContentIfChanged("activeValveRemainingText", "Syncing");
+                }
+            } else if (stepEndTs > 0) {
+                const formatted = formatTimerSec(motorRemSec);
+                setElementTextContentIfChanged("motorRemainingTime", formatted);
+                if (rt.activeValve) {
+                    setElementTextContentIfChanged("activeValveRemainingText", formatted);
+                }
+            } else if (rt.motorState === "ON") {
+                setElementTextContentIfChanged("motorRemainingTime", "Syncing");
+                if (rt.activeValve) {
+                    setElementTextContentIfChanged("activeValveRemainingText", "Syncing");
+                }
             }
 
             const activeLabel = rt.activeValve
                 ? `Active: ${getValveLabel(rt.activeValve)}`
                 : (rec && rec.stepType === "OFF_TIMER" ? "Resting (OFF TIME)" : "Running");
-            setTextIfChanged("motorActiveValveText", activeLabel);
+            setElementTextContentIfChanged("motorActiveValveText", activeLabel);
 
             if (nextCard) {
-                if (rec && rec.nextLabel && rec.nextStartTs > 0) {
-                    const nextSec = Math.max(0, Math.floor((rec.nextStartTs - now) / 1000));
-                    const m = Math.floor(nextSec / 60).toString().padStart(2, '0');
-                    const s = (nextSec % 60).toString().padStart(2, '0');
-                    nextCard.style.display = "flex";
-                    setTextIfChanged("nextValveName", rec.nextLabel);
-                    setTextIfChanged("nextValveCountdown", `Starts in ${m}:${s}`);
-                } else {
+                if (rec && rec.nextLabel && nextStartTs > 0) {
+                    const nextRemSec = Math.max(0, Math.floor((nextStartTs - now) / 1000));
+                    const m = Math.floor(nextRemSec / 60).toString().padStart(2, '0');
+                    const s = (nextRemSec % 60).toString().padStart(2, '0');
+                    if (nextCard.style.display !== "flex") {
+                        nextCard.style.display = "flex";
+                    }
+                    setElementTextContentIfChanged("nextValveName", rec.nextLabel);
+                    setElementTextContentIfChanged("nextValveCountdown", `Starts in ${m}:${s}`);
+                } else if (nextCard.style.display !== "none") {
                     nextCard.style.display = "none";
                 }
             }
@@ -2957,12 +2979,11 @@
 
         function ensureUserUiTicker(userId = activeUserId) {
             const rt = getRuntimeState(userId);
-            if (rt.uiTickerInterval) return;
+            clearUserUiTicker(userId);
             rt.uiTickerInterval = setInterval(() => {
                 const cur = getRuntimeState(userId);
                 if (!cur.runRecord && cur.motorState !== "ON" && !cur.activeValve) {
-                    clearInterval(cur.uiTickerInterval);
-                    cur.uiTickerInterval = null;
+                    clearUserUiTicker(userId);
                     return;
                 }
                 updateRunDisplaysFromTimestamps(userId);
@@ -4481,6 +4502,12 @@
             }
             lastActiveValveRenderKey = null;
             lastMotorUIKey = null;
+            ALL_USER_IDS.forEach(uid => {
+                const uRt = getRuntimeState(uid);
+                if (uRt.runRecord || uRt.motorState === "ON" || uRt.activeValve) {
+                    ensureUserUiTicker(uid);
+                }
+            });
             const rt = getRuntimeState(activeUserId);
             updateMotorUI(rt.motorState === "ON", true);
             renderActiveValveDisplay();
@@ -4984,12 +5011,15 @@
                 const remSec = parseInt(payload.split(":")[1], 10);
                 if (!Number.isNaN(remSec)) {
                     const nowTs = Date.now();
+                    const existingEndTs = (rt.runRecord && Number.isFinite(Number(rt.runRecord.stepEndTs))) ? Number(rt.runRecord.stepEndTs) : 0;
+                    const localRemSec = existingEndTs > 0 ? Math.max(0, Math.floor((existingEndTs - nowTs) / 1000)) : -1;
                     if (remSec > 0) {
                         rt.motorSyncingZero = false;
                         rt.lastRemainingSec = remSec;
                         rt.lastMotorRemAt = nowTs;
                         rt.activeMotorAddr = sourceMotorAddr;
                         const nextEndTs = nowTs + remSec * 1000;
+                        let didUpdateStepEnd = false;
                         if (!rt.runRecord) {
                             saveUserRunRecord(telemetryUserId, {
                                 mode: rt.currentMode || "MANUAL",
@@ -5003,14 +5033,17 @@
                                 nextType: null,
                                 nextValveNum: null
                             });
-                        } else {
+                            ensureUserUiTicker(telemetryUserId);
+                            didUpdateStepEnd = true;
+                        } else if (existingEndTs <= 0 || Math.abs(remSec - localRemSec) > 2) {
                             rt.runRecord.stepEndTs = nextEndTs;
                             if (rt.runRecord.mode === "CYCLIC" && rt.runRecord.nextLabel) {
                                 rt.runRecord.nextStartTs = nextEndTs;
                             }
                             saveUserRunRecord(telemetryUserId, rt.runRecord);
+                            ensureUserUiTicker(telemetryUserId);
+                            didUpdateStepEnd = true;
                         }
-                        ensureUserUiTicker(telemetryUserId);
                         if (rt.motorState !== "ON") {
                             lastCmd.motor = "ON";
                             rt.motorState = "ON";
@@ -5023,14 +5056,11 @@
                             persistRuntimeAndLocks();
                             if (telemetryUserId === activeUserId) updateMotorUI(true, true);
                         }
-                        if (telemetryUserId === activeUserId) {
+                        if (didUpdateStepEnd && telemetryUserId === activeUserId) {
                             updateRunDisplaysFromTimestamps(telemetryUserId);
                         }
                     } else if (rt.motorState === "ON") {
                         rt.motorSyncingZero = true;
-                        if (telemetryUserId === activeUserId) {
-                            updateRunDisplaysFromTimestamps(telemetryUserId);
-                        }
                     } else {
                         const localTimerOwnsUI = !!rt.countdownInterval || (rt.currentMode === "PERIODIC" && !!rt.activeValve);
                         if (!localTimerOwnsUI) {

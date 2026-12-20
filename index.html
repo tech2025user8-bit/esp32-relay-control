@@ -2414,7 +2414,7 @@
         const STORAGE_KEY_PERIODIC = "spd_farm_periodic_v1";
         const STORAGE_KEY_EXEC_GUARD = "spd_farm_exec_guard_v1";
         const STORAGE_KEY_RUNTIME_STATE = "spd_farm_runtime_v1";
-        const STORAGE_KEY_HW_LOCKS = "spd_farm_hw_locks_v1";
+        const STORAGE_KEY_DEVICE_LOCKS = "spd_farm_device_locks_v1";
         const STORAGE_KEY_RUN_RECORD = "spd_farm_run_record_v1";
 
         let isInitialDeviceSyncing = false;
@@ -2476,7 +2476,7 @@
             return runtimeByUser[userId];
         }
 
-        const hardwareOwnerMap = {};
+        const deviceLocks = {};
         let nextRunSeq = 1;
 
         function createEmptyLogStore() {
@@ -2817,30 +2817,65 @@
                 if (el) el.style.display = "none";
             }, 4500);
         }
-        function pruneExpiredHardwareLocks() {
+        function pruneExpiredDeviceLocks() {
             const now = Date.now();
-            Object.keys(hardwareOwnerMap).forEach(k => {
-                const owner = hardwareOwnerMap[k];
-                if (owner && owner.untilTs > 0 && now >= owner.untilTs) {
-                    delete hardwareOwnerMap[k];
+            Object.keys(deviceLocks).forEach(addr => {
+                const lock = deviceLocks[addr];
+                if (lock && lock.untilTs > 0 && now >= lock.untilTs) {
+                    delete deviceLocks[addr];
                 }
             });
         }
 
-        function getMotorOwner() {
-            pruneExpiredHardwareLocks();
-            return hardwareOwnerMap["MOTOR"] || null;
+        function getDeviceLock(deviceAddr) {
+            pruneExpiredDeviceLocks();
+            return (deviceAddr && deviceLocks[deviceAddr]) ? deviceLocks[deviceAddr] : null;
         }
 
-        function valveRequiresMotor(globalValveNum, userId = activeUserId) {
-            const entry = getGlobalValveChannelsForUser(userId).find(v => v.globalNum === globalValveNum);
-            if (!entry || !entry.dev) return false;
-            if (entry.dev.role === "COMBINED") return true;
-            if (entry.dev.role === "VALVE") {
-                const userDevs = getManagedDevicesForUser(userId);
-                return userDevs.some(d => d.role === "MOTOR");
+        function getDeviceAddrsForRun(valveNums = [], userId = activeUserId) {
+            const addrs = new Set();
+            const channels = getGlobalValveChannelsForUser(userId);
+            const userDevs = getManagedDevicesForUser(userId);
+            if (!Array.isArray(valveNums) || valveNums.length === 0) {
+                const primaryMotor = getPrimaryDeviceByRoleForUser("MOTOR", userId);
+                if (primaryMotor && primaryMotor.addr) addrs.add(primaryMotor.addr);
+                return Array.from(addrs);
             }
-            return false;
+            valveNums.forEach(vNum => {
+                const entry = channels.find(v => v.globalNum === vNum);
+                if (entry && entry.addr) {
+                    addrs.add(entry.addr);
+                    if (entry.dev && entry.dev.role === "VALVE") {
+                        const mDev = userDevs.find(d => d.role === "MOTOR");
+                        if (mDev && mDev.addr) addrs.add(mDev.addr);
+                    }
+                } else {
+                    const fallback = getPrimaryDeviceByRoleForUser("VALVE", userId) || getPrimaryDeviceByRoleForUser("MOTOR", userId);
+                    if (fallback && fallback.addr) addrs.add(fallback.addr);
+                }
+            });
+            return Array.from(addrs);
+        }
+
+        function getForeignDeviceLockForUser(userId = activeUserId) {
+            pruneExpiredDeviceLocks();
+            const userDevs = getManagedDevicesForUser(userId);
+            for (const dev of userDevs) {
+                const lock = dev && dev.addr ? deviceLocks[dev.addr] : null;
+                if (lock && lock.userId !== userId) {
+                    return { addr: dev.addr, ...lock };
+                }
+            }
+            return null;
+        }
+
+        function formatDeviceLockMessage(addr, lock) {
+            if (!lock) return "";
+            const untilStr = formatLockUntil(lock.untilTs);
+            if (lock.userId === "UNKNOWN") {
+                return `${addr} is in use (owner unknown)${untilStr}`;
+            }
+            return `${addr} is in use by ${lock.userId}${untilStr}`;
         }
 
         function persistRuntimeAndLocks() {
@@ -2864,7 +2899,7 @@
                     };
                 });
                 localStorage.setItem(STORAGE_KEY_RUNTIME_STATE, JSON.stringify(rtOut));
-                localStorage.setItem(STORAGE_KEY_HW_LOCKS, JSON.stringify(hardwareOwnerMap));
+                localStorage.setItem(STORAGE_KEY_DEVICE_LOCKS, JSON.stringify(deviceLocks));
             } catch (e) { }
         }
 
@@ -3004,17 +3039,17 @@
 
         function loadRuntimeAndLocks() {
             try {
-                const rawLocks = localStorage.getItem(STORAGE_KEY_HW_LOCKS);
+                const rawLocks = localStorage.getItem(STORAGE_KEY_DEVICE_LOCKS);
                 if (rawLocks) {
                     const parsedLocks = JSON.parse(rawLocks);
                     if (parsedLocks && typeof parsedLocks === "object") {
-                        Object.keys(hardwareOwnerMap).forEach(k => delete hardwareOwnerMap[k]);
+                        Object.keys(deviceLocks).forEach(k => delete deviceLocks[k]);
                         Object.entries(parsedLocks).forEach(([k, v]) => {
-                            if (v && v.userId) hardwareOwnerMap[k] = v;
+                            if (v && v.userId) deviceLocks[k] = v;
                         });
                     }
                 }
-                pruneExpiredHardwareLocks();
+                pruneExpiredDeviceLocks();
                 const rawRt = localStorage.getItem(STORAGE_KEY_RUNTIME_STATE);
                 if (rawRt) {
                     const parsedRt = JSON.parse(rawRt);
@@ -3053,66 +3088,65 @@
                         if (rec.stepEndTs > Date.now() || rt.motorState === "ON" || rt.activeValve) {
                             ensureUserUiTicker(uid);
                         }
+                        if (rec.valveNum && (rec.stepEndTs > Date.now() || rt.motorState === "ON")) {
+                            const addrs = getDeviceAddrsForRun([rec.valveNum], uid);
+                            addrs.forEach(addr => {
+                                if (!deviceLocks[addr]) {
+                                    deviceLocks[addr] = { userId: uid, runId: rt.activeRunId || `${uid}:RESTORE`, untilTs: rec.stepEndTs || 0, mode: rec.mode || rt.currentMode || "RESTORED" };
+                                }
+                            });
+                        }
                     }
                 });
             } catch (e) { }
         }
 
-        function checkHardwareConflict(userId, valveNums = [], checkMotor = true) {
-            pruneExpiredHardwareLocks();
-            const needsMotor = checkMotor && (valveNums.length === 0 || valveNums.some(v => valveRequiresMotor(v, userId)));
-            if (needsMotor && hardwareOwnerMap["MOTOR"] && hardwareOwnerMap["MOTOR"].userId !== userId) {
-                const owner = hardwareOwnerMap["MOTOR"];
-                return {
-                    conflict: true,
-                    owner: owner.userId,
-                    message: `Motor in use by ${owner.userId}${formatLockUntil(owner.untilTs)}`
-                };
-            }
-            for (const vNum of valveNums) {
-                const chKey = getHardwareChannelKey(vNum, userId);
-                const owner = hardwareOwnerMap[chKey];
-                if (owner && owner.userId !== userId) {
+        function checkDeviceConflict(userId, valveNums = []) {
+            pruneExpiredDeviceLocks();
+            const addrs = getDeviceAddrsForRun(valveNums, userId);
+            for (const addr of addrs) {
+                const lock = deviceLocks[addr];
+                if (lock && lock.userId !== userId) {
                     return {
                         conflict: true,
-                        owner: owner.userId,
-                        message: `Valve ${vNum} is in use by ${owner.userId}${formatLockUntil(owner.untilTs)}.`
+                        addr,
+                        owner: lock.userId,
+                        message: formatDeviceLockMessage(addr, lock)
                     };
                 }
             }
-            return { conflict: false, message: "" };
+            return { conflict: false, addr: null, owner: null, message: "" };
         }
 
-        function acquireHardwareLocks(userId, valveNums = [], untilTs = 0, label = "", lockMotor = null) {
+        function acquireDeviceLocks(userId, valveNums = [], untilTs = 0, mode = "", explicitAddrs = null) {
             const rt = getRuntimeState(userId);
             if (!rt.activeRunId) rt.activeRunId = `${userId}:${nextRunSeq++}`;
             const runId = rt.activeRunId;
             rt.runEndTs = untilTs || 0;
-            const shouldLockMotor = (lockMotor === true) || (lockMotor === null && valveNums.some(v => valveRequiresMotor(v, userId)));
-            if (shouldLockMotor) {
-                hardwareOwnerMap["MOTOR"] = { userId, runId, untilTs, label };
-            }
-            valveNums.forEach(vNum => {
-                const chKey = getHardwareChannelKey(vNum, userId);
-                hardwareOwnerMap[chKey] = { userId, runId, untilTs, label };
+            const addrs = (Array.isArray(explicitAddrs) && explicitAddrs.length > 0)
+                ? explicitAddrs
+                : getDeviceAddrsForRun(valveNums, userId);
+            addrs.forEach(addr => {
+                if (addr) {
+                    deviceLocks[addr] = { userId, runId, untilTs: untilTs || 0, mode: mode || rt.currentMode || "" };
+                }
             });
             persistRuntimeAndLocks();
         }
 
-        function releaseHardwareLocks(userId, specificValveNums = null) {
-            if (Array.isArray(specificValveNums)) {
-                specificValveNums.forEach(vNum => {
-                    const chKey = getHardwareChannelKey(vNum, userId);
-                    if (hardwareOwnerMap[chKey] && hardwareOwnerMap[chKey].userId === userId) {
-                        delete hardwareOwnerMap[chKey];
+        function releaseDeviceLocks(userId, specificAddrs = null) {
+            if (Array.isArray(specificAddrs)) {
+                specificAddrs.forEach(addr => {
+                    if (deviceLocks[addr] && (deviceLocks[addr].userId === userId || deviceLocks[addr].userId === "UNKNOWN")) {
+                        delete deviceLocks[addr];
                     }
                 });
                 persistRuntimeAndLocks();
                 return;
             }
-            Object.keys(hardwareOwnerMap).forEach(k => {
-                if (hardwareOwnerMap[k] && hardwareOwnerMap[k].userId === userId) {
-                    delete hardwareOwnerMap[k];
+            Object.keys(deviceLocks).forEach(addr => {
+                if (deviceLocks[addr] && deviceLocks[addr].userId === userId) {
+                    delete deviceLocks[addr];
                 }
             });
             const rt = getRuntimeState(userId);
@@ -3691,11 +3725,10 @@
 
         function removeManagedDevice(addr) {
             if (!confirm(`Remove device ${addr} from Device Manager?`)) return;
-            Object.keys(hardwareOwnerMap).forEach(k => {
-                if (hardwareOwnerMap[k] && hardwareOwnerMap[k].userId === activeUserId && (k === "MOTOR" || k.startsWith(`${addr}:`))) {
-                    delete hardwareOwnerMap[k];
-                }
-            });
+            if (deviceLocks[addr] && deviceLocks[addr].userId === activeUserId) {
+                delete deviceLocks[addr];
+                persistRuntimeAndLocks();
+            }
             managedDevices = managedDevices.filter(d => d.addr !== addr);
             persistManagedDevices();
             filterAvailableDevicesDropdown();
@@ -3708,11 +3741,9 @@
             const dev = managedDevices.find(d => d.addr === addr);
             if (!dev) return;
             if (!isEnabled) {
-                const localValveNum = (dev.role === "COMBINED" && chNum > 1) ? (chNum - 1) : chNum;
-                const chKey = `${addr}:VALVE${localValveNum}`;
-                const owner = hardwareOwnerMap[chKey];
-                if (owner && owner.userId !== activeUserId) {
-                    showHardwareLockMessage(`Valve ${localValveNum} (${addr}) is in use by ${owner.userId}${formatLockUntil(owner.untilTs)}.`);
+                const lock = getDeviceLock(addr);
+                if (lock && lock.userId !== activeUserId) {
+                    showHardwareLockMessage(formatDeviceLockMessage(addr, lock));
                     patchDeviceTreeState();
                     return;
                 }
@@ -4923,11 +4954,11 @@
                         const logAddr = parsed.addr || ACTIVE_MOTOR_ADDRESS;
                         markDeviceHeartbeat(logAddr, true);
                         markDeviceSynced(logAddr);
-                        const motorOwner = getMotorOwner();
-                        const targetUserId = (motorOwner && motorOwner.userId)
-                            ? motorOwner.userId
+                        const logLock = getDeviceLock(logAddr);
+                        const targetUserId = (logLock && logLock.userId && logLock.userId !== "UNKNOWN")
+                            ? logLock.userId
                             : (managedDevices.some(d => d.addr === logAddr) ? activeUserId : null);
-                        if (managedDevices.some(d => d.addr === logAddr) && (!motorOwner || motorOwner.userId === activeUserId)) {
+                        if (managedDevices.some(d => d.addr === logAddr) && (!logLock || logLock.userId === activeUserId)) {
                             nvsMotorLogs = {
                                 addr: logAddr,
                                 total_sec: parsed.total_sec || 0,
@@ -5003,9 +5034,9 @@
                 return;
             }
 
-            const motorOwner = getMotorOwner();
-            const telemetryUserId = (motorOwner && motorOwner.userId)
-                ? motorOwner.userId
+            const devLock = getDeviceLock(sourceAddr);
+            const telemetryUserId = (devLock && devLock.userId && devLock.userId !== "UNKNOWN")
+                ? devLock.userId
                 : (getManagedDevicesForUser(activeUserId).some(d => d.addr === sourceAddr)
                     ? activeUserId
                     : (ALL_USER_IDS.find(uid => getManagedDevicesForUser(uid).some(d => d.addr === sourceAddr)) || activeUserId));
@@ -5069,8 +5100,17 @@
                             if (!rt.motorSessionStartTimestamp) {
                                 rt.motorSessionStartTimestamp = nowObj;
                             }
-                            if (!hardwareOwnerMap["MOTOR"]) {
-                                acquireHardwareLocks(telemetryUserId, rt.activeValve ? [rt.activeValve] : [], existingEndTs > 0 ? existingEndTs : (nowTs + remSec * 1000), rt.currentMode || "SYNC", true);
+                            if (!getDeviceLock(sourceMotorAddr)) {
+                                const storedOwner = ALL_USER_IDS.find(uid => {
+                                    const uRt = getRuntimeState(uid);
+                                    return (uRt.runRecord && getDeviceAddrsForRun(uRt.runRecord.valveNum ? [uRt.runRecord.valveNum] : [], uid).includes(sourceMotorAddr)) ||
+                                        (uRt.activeMotorAddr === sourceMotorAddr && uRt.motorState === "ON");
+                                });
+                                if (storedOwner) {
+                                    acquireDeviceLocks(storedOwner, [], existingEndTs > 0 ? existingEndTs : (nowTs + remSec * 1000), rt.currentMode || "SYNC", [sourceMotorAddr]);
+                                } else {
+                                    deviceLocks[sourceMotorAddr] = { userId: "UNKNOWN", runId: "EXT", untilTs: 0, mode: "EXTERNAL" };
+                                }
                             }
                             persistRuntimeAndLocks();
                             if (telemetryUserId === activeUserId) updateMotorUI(true, true);
@@ -5097,8 +5137,17 @@
                     rt.motorSessionStartTimestamp = nowObj;
                 }
                 rt.motorState = "ON";
-                if (!hardwareOwnerMap["MOTOR"]) {
-                    acquireHardwareLocks(telemetryUserId, rt.activeValve ? [rt.activeValve] : [], rt.runEndTs || 0, rt.currentMode || "SYNC", true);
+                if (!getDeviceLock(sourceMotorAddr)) {
+                    const storedOwner = ALL_USER_IDS.find(uid => {
+                        const uRt = getRuntimeState(uid);
+                        return (uRt.runRecord && getDeviceAddrsForRun(uRt.runRecord.valveNum ? [uRt.runRecord.valveNum] : [], uid).includes(sourceMotorAddr)) ||
+                            (uRt.activeMotorAddr === sourceMotorAddr && uRt.motorState === "ON");
+                    });
+                    if (storedOwner) {
+                        acquireDeviceLocks(storedOwner, [], rt.runEndTs || 0, rt.currentMode || "SYNC", [sourceMotorAddr]);
+                    } else {
+                        deviceLocks[sourceMotorAddr] = { userId: "UNKNOWN", runId: "EXT", untilTs: 0, mode: "EXTERNAL" };
+                    }
                 }
                 persistRuntimeAndLocks();
                 if (!wasOn) {
@@ -5130,7 +5179,7 @@
                     rt.activeValve = null;
                     clearUserRunRecord(telemetryUserId);
                 }
-                releaseHardwareLocks(telemetryUserId);
+                releaseDeviceLocks(telemetryUserId, [sourceMotorAddr]);
                 if (wasOn) {
                     addTimelineEvent(nowObj, "MOTOR", `[${sourceMotorAddr}] ${getMotorLabel()} turned OFF`, sourceMotorAddr, telemetryUserId);
                 }
@@ -5142,8 +5191,8 @@
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
                 if (match) {
                     const localVNum = parseInt(match[1], 10);
-                    const chOwner = hardwareOwnerMap[`${sourceAddr}:VALVE${localVNum}`];
-                    const valveOwnerId = (chOwner && chOwner.userId) ? chOwner.userId : telemetryUserId;
+                    const chLock = getDeviceLock(sourceAddr);
+                    const valveOwnerId = (chLock && chLock.userId && chLock.userId !== "UNKNOWN") ? chLock.userId : telemetryUserId;
                     const vRt = getRuntimeState(valveOwnerId);
                     const vLastCmd = getLastCommandSent(valveOwnerId);
                     const mappedEntry = getGlobalValveChannelsForUser(valveOwnerId).find(v => v.addr === sourceAddr && v.localValveNum === localVNum);
@@ -5159,6 +5208,17 @@
 
                     if (state === "ON") {
                         vRt.valves[vNum].state = "OPEN";
+                        if (!getDeviceLock(sourceAddr)) {
+                            const storedOwner = ALL_USER_IDS.find(uid => {
+                                const uRt = getRuntimeState(uid);
+                                return uRt.runRecord && getDeviceAddrsForRun(uRt.runRecord.valveNum ? [uRt.runRecord.valveNum] : [], uid).includes(sourceAddr);
+                            });
+                            if (storedOwner) {
+                                acquireDeviceLocks(storedOwner, [], vRt.runEndTs || 0, vRt.currentMode || "SYNC", [sourceAddr]);
+                            } else {
+                                deviceLocks[sourceAddr] = { userId: "UNKNOWN", runId: "EXT", untilTs: 0, mode: "EXTERNAL" };
+                            }
+                        }
                         if (prevValveState !== "OPEN") {
                             vRt.valves[vNum].startTime = nowObj;
                             addTimelineEvent(nowObj, "VALVE", `${vLabel} OPENED`, valveDevAddr, valveOwnerId);
@@ -5279,15 +5339,17 @@
             const stopTitle = document.getElementById("motorActionStopTitle");
             const stopDesc = document.getElementById("motorActionStopDesc");
             if (!stopBtn) return;
-            const motorOwner = getMotorOwner();
-            if (motorOwner && motorOwner.userId !== activeUserId) {
-                const untilStr = formatLockUntil(motorOwner.untilTs);
+            const motorDev = getPrimaryDeviceByRoleForUser("MOTOR", activeUserId);
+            const motorLock = motorDev && motorDev.addr ? getDeviceLock(motorDev.addr) : getForeignDeviceLockForUser(activeUserId);
+            if (motorLock && motorLock.userId !== activeUserId) {
+                const lockAddr = (motorDev && motorDev.addr) || motorLock.addr;
+                const lockMsg = formatDeviceLockMessage(lockAddr, motorLock);
                 stopBtn.dataset.lockedByOther = "1";
-                stopBtn.dataset.lockMessage = `Motor is in use by ${motorOwner.userId}${untilStr}.`;
+                stopBtn.dataset.lockMessage = lockMsg;
                 stopBtn.style.opacity = "0.5";
                 stopBtn.style.cursor = "not-allowed";
-                if (stopTitle) stopTitle.innerText = `Turn Motor OFF (In use by ${motorOwner.userId})`;
-                if (stopDesc) stopDesc.innerText = `Locked by ${motorOwner.userId}${untilStr} — only ${motorOwner.userId} can stop this run`;
+                if (stopTitle) stopTitle.innerText = `Turn Motor OFF (${lockAddr} in use by ${motorLock.userId})`;
+                if (stopDesc) stopDesc.innerText = `${lockMsg} — only ${motorLock.userId} can stop this run`;
             } else {
                 delete stopBtn.dataset.lockedByOther;
                 delete stopBtn.dataset.lockMessage;
@@ -5301,11 +5363,13 @@
         function updateMotorUI(isOn, forceUpdate = false) {
             const badge = document.getElementById("motorStateBadge");
             const bannerText = document.getElementById("motorModeBannerText");
-            if (!isOn && hardwareOwnerMap["MOTOR"] && hardwareOwnerMap["MOTOR"].userId === activeUserId && !systemState.activeValve && !systemState.currentMode) {
-                releaseHardwareLocks(activeUserId);
+            if (!isOn && !systemState.activeValve && !systemState.currentMode) {
+                releaseDeviceLocks(activeUserId);
             }
-            const motorOwner = getMotorOwner();
-            const ownerLockTag = (motorOwner && motorOwner.userId !== activeUserId) ? `${motorOwner.userId}:${motorOwner.untilTs || 0}` : "";
+            const motorDev = getPrimaryDeviceByRoleForUser("MOTOR", activeUserId);
+            const motorLock = motorDev && motorDev.addr ? getDeviceLock(motorDev.addr) : null;
+            const lockAddr = (motorDev && motorDev.addr) || "";
+            const ownerLockTag = (motorLock && motorLock.userId !== activeUserId) ? `${lockAddr}:${motorLock.userId}:${motorLock.untilTs || 0}` : "";
             const syncTag = isInitialDeviceSyncing ? "SYNC" : "READY";
             const cyclicKey = systemState.capturedCyclicPackKey || activePackKey;
             const uiKey = `${isOn ? 1 : 0}|${syncTag}|${activeUserId}|${ownerLockTag}|${systemState.currentMode}|${systemState.activePeriodicModeKey}|${cyclicKey}|${getMotorLabel()}|${getModeLabel('manual')}|${getModeLabel('cyclic1')}|${getModeLabel('cyclic2')}|${getModeLabel('periodic1')}|${getModeLabel('periodic2')}`;
@@ -5339,10 +5403,10 @@
                         const nextCardEl = document.getElementById("nextValveSectionCard");
                         if (nextCardEl) nextCardEl.style.display = "none";
                     }
-                    if (motorOwner && motorOwner.userId !== activeUserId) {
-                        const untilStr = formatLockUntil(motorOwner.untilTs);
-                        setTextIfChanged("motorActiveValveText", `Locked by ${motorOwner.userId}`);
-                        setTextIfChanged("motorModeBannerText", `In use by ${motorOwner.userId}${untilStr} • Shared hardware locked`);
+                    if (motorLock && motorLock.userId !== activeUserId) {
+                        const lockMsg = formatDeviceLockMessage(lockAddr, motorLock);
+                        setTextIfChanged("motorActiveValveText", `Locked by ${motorLock.userId}`);
+                        setTextIfChanged("motorModeBannerText", `${lockMsg} • Shared device locked`);
                     } else {
                         setTextIfChanged("motorActiveValveText", "No Active Valve");
                         setTextIfChanged("motorModeBannerText", `${getMotorLabel()} Standby • Select ${getModeLabel('manual')}, Cyclic, or Periodic`);
@@ -5350,8 +5414,8 @@
                     systemState.currentMode = null;
                     clearInterval(systemState.countdownInterval);
                     systemState.countdownInterval = null;
-                    if (hardwareOwnerMap["MOTOR"] && hardwareOwnerMap["MOTOR"].userId === activeUserId && !systemState.activeValve) {
-                        releaseHardwareLocks(activeUserId);
+                    if (!systemState.activeValve) {
+                        releaseDeviceLocks(activeUserId);
                     }
                 }
                 renderActiveValveDisplay();
@@ -5383,7 +5447,8 @@
             if (!rt.valves[newValveNum]) {
                 rt.valves[newValveNum] = { state: "CLOSED" };
             }
-            const needsMotor = valveRequiresMotor(newValveNum, ownerUserId);
+            const targetCh = getGlobalValveChannelsForUser(ownerUserId).find(v => v.globalNum === newValveNum);
+            const needsMotor = !!(targetCh && targetCh.dev && (targetCh.dev.role === "COMBINED" || (targetCh.dev.role === "VALVE" && getManagedDevicesForUser(ownerUserId).some(d => d.role === "MOTOR"))));
             const motorAlreadyOn = (rt.motorState === "ON");
             if (oldV) {
                 rt.transitionValves = { oldV, newV: newValveNum };
@@ -5395,10 +5460,12 @@
                 }
 
                 rt.transitionTimerHandle = setTimeout(() => {
+                    const newAddrs = new Set(getDeviceAddrsForRun([newValveNum], ownerUserId));
                     oldValves.forEach(v => {
                         sendValveCommandDedup(v, "OFF", true, ownerUserId);
                         if (rt.valves[v]) rt.valves[v].state = "CLOSED";
-                        releaseHardwareLocks(ownerUserId, [v]);
+                        const oldOnlyAddrs = getDeviceAddrsForRun([v], ownerUserId).filter(a => !newAddrs.has(a));
+                        if (oldOnlyAddrs.length > 0) releaseDeviceLocks(ownerUserId, oldOnlyAddrs);
                     });
                     if (needsMotor && !motorAlreadyOn) {
                         const refreshedSec = motorDurationSec > 5 ? (motorDurationSec - 5) : motorDurationSec;
@@ -5439,7 +5506,9 @@
             const openValves = allValves.filter(v =>
                 (rt.valves[v] && rt.valves[v].state === "OPEN") || lastCmd.valves[v] === "ON"
             );
-            const ownsMotor = !getMotorOwner() || getMotorOwner().userId === ownerUserId;
+            const mDev = getPrimaryDeviceByRoleForUser("MOTOR", ownerUserId);
+            const mLock = mDev && mDev.addr ? getDeviceLock(mDev.addr) : null;
+            const ownsMotor = !mLock || mLock.userId === ownerUserId;
             if (openValves.length > 0) {
                 rt.hydraulicShutdownInProgress = true;
                 rt.transitionTimerHandle = setTimeout(() => {
@@ -5452,7 +5521,7 @@
                     rt.transitionValves = null;
                     rt.hydraulicShutdownInProgress = false;
                     rt.transitionTimerHandle = null;
-                    releaseHardwareLocks(ownerUserId);
+                    releaseDeviceLocks(ownerUserId);
                     if (ownerUserId === activeUserId) renderActiveValveDisplay();
                     if (callback) callback();
                 }, HYDRAULIC_TRANSITION_MS);
@@ -5460,7 +5529,7 @@
                 rt.hydraulicShutdownInProgress = false;
                 if (ownsMotor) sendMotorCommandDedup("OFF", 0, false, ownerUserId);
                 rt.activeValve = null;
-                releaseHardwareLocks(ownerUserId);
+                releaseDeviceLocks(ownerUserId);
                 if (ownerUserId === activeUserId) renderActiveValveDisplay();
                 if (callback) callback();
             }
@@ -5559,7 +5628,7 @@
                 return alert("No enabled steps available for this cyclic sequence.");
             }
             const seqValves = Array.from(new Set(seq.filter(s => s.type === 'VALVE').map(s => s.valveNum)));
-            const conflict = checkHardwareConflict(ownerUserId, seqValves, true);
+            const conflict = checkDeviceConflict(ownerUserId, seqValves);
             if (conflict.conflict) {
                 return showHardwareLockMessage(conflict.message);
             }
@@ -5608,7 +5677,7 @@
             rt.cyclicStepIndex = 0;
 
             const totalBlockSec = getCyclicContiguousBlockSec(rt.capturedCyclicSequence, startIdx);
-            acquireHardwareLocks(ownerUserId, seqValves, totalBlockSec > 0 ? (Date.now() + totalBlockSec * 1000) : 0, getModeLabel(activePackKey));
+            acquireDeviceLocks(ownerUserId, seqValves, totalBlockSec > 0 ? (Date.now() + totalBlockSec * 1000) : 0, getModeLabel(activePackKey));
 
             if (!rt.motorSessionStartTimestamp) {
                 rt.motorSessionStartTimestamp = new Date();
@@ -6580,7 +6649,7 @@
             const mode = pModes[modeKey];
             if (!mode) return;
             const targetValves = Array.from(new Set((mode.entries || []).filter(e => e.enabled !== false && e.type !== 'OFF_TIMER').map(e => parseInt(e.valveNum, 10)).filter(Boolean)));
-            const conflict = checkHardwareConflict(ownerUserId, targetValves, true);
+            const conflict = checkDeviceConflict(ownerUserId, targetValves);
             if (conflict.conflict) {
                 if (ownerUserId === activeUserId) showHardwareLockMessage(conflict.message);
                 return;
@@ -6669,14 +6738,15 @@
         function openPeriodicRunModal() {
             const body = document.getElementById("periodicRunModalBody");
             const nowMs = Date.now();
-            const motorOwner = getMotorOwner();
-            const lockedByOther = !!(motorOwner && motorOwner.userId !== activeUserId);
 
             setHtmlIfChanged(body, ["periodic1", "periodic2"].map((key) => {
                 const mode = periodicModes[key];
                 const title = getModeLabel(key);
                 const sorted = getChronologicalEntries(mode.entries);
                 const activeEntry = sorted.find(e => getPeriodicEntryStatus(key, e, nowMs).code === "active");
+                const modeValves = Array.from(new Set((mode.entries || []).filter(e => e.enabled !== false && e.type !== 'OFF_TIMER').map(e => parseInt(e.valveNum, 10)).filter(Boolean)));
+                const modeConflict = checkDeviceConflict(activeUserId, modeValves);
+                const lockedByOther = modeConflict.conflict;
 
                 return `
           <div class="periodic-entry-card" style="cursor: default;">
@@ -6684,12 +6754,12 @@
               <div>
                 <h3 style="font-size: 15px; font-weight: 700;">${title}</h3>
                 <p style="font-size: 12px; color: var(--text-muted);">
-                  ${lockedByOther ? `In use by ${motorOwner.userId}${formatLockUntil(motorOwner.untilTs)}` : (mode.running ? (activeEntry ? `Running ${activeEntry.type === 'OFF_TIMER' ? 'OFF TIME Rest' : getValveLabel(activeEntry.valveNum)} (${activeEntry.date} ${to12HourParts(activeEntry.onTime).formatted}–${to12HourParts(activeEntry.offTime).formatted})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled'))}
+                  ${lockedByOther ? modeConflict.message : (mode.running ? (activeEntry ? `Running ${activeEntry.type === 'OFF_TIMER' ? 'OFF TIME Rest' : getValveLabel(activeEntry.valveNum)} (${activeEntry.date} ${to12HourParts(activeEntry.onTime).formatted}–${to12HourParts(activeEntry.offTime).formatted})` : 'Running • Monitoring Schedule') : (mode.enabled ? 'Ready (Stopped)' : 'Disabled'))}
                 </p>
               </div>
               <div style="display: flex; gap: 8px;">
                 ${!mode.running
-                        ? `<button class="btn btn-primary" style="padding: 6px 12px; font-size: 12px;" ${lockedByOther ? 'disabled title="In use by ' + motorOwner.userId + '"' : ''} onclick="startPeriodicMode('${key}'); openPeriodicRunModal();"><i class="fa-solid fa-play"></i> Start</button>`
+                        ? `<button class="btn btn-primary" style="padding: 6px 12px; font-size: 12px;" ${lockedByOther ? 'disabled title="' + modeConflict.message + '"' : ''} onclick="startPeriodicMode('${key}'); openPeriodicRunModal();"><i class="fa-solid fa-play"></i> Start</button>`
                         : `<button class="btn btn-danger" style="padding: 6px 12px; font-size: 12px;" onclick="stopPeriodicMode('${key}', true); openPeriodicRunModal();"><i class="fa-solid fa-stop"></i> Stop</button>`
                     }
                 <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px;" onclick="closeModal('periodicRunModal'); openPeriodicEditor('${key}');">Edit</button>
@@ -6786,7 +6856,7 @@
                                 }, userId);
                             } else if (!anyValveOn && rt.motorState === "ON") {
                                 sendMotorCommandDedup("OFF", 0, false, userId);
-                                releaseHardwareLocks(userId);
+                                releaseDeviceLocks(userId);
                                 if (userId === activeUserId) updateMotorUI(false);
                             }
                         }
@@ -6813,7 +6883,7 @@
                             if (entry.type === 'OFF_TIMER') {
                                 inOffTimer = true;
                             } else {
-                                const conflict = checkHardwareConflict(userId, [entry.valveNum], true);
+                                const conflict = checkDeviceConflict(userId, [entry.valveNum]);
                                 if (conflict.conflict) {
                                     continue;
                                 }
@@ -6829,7 +6899,7 @@
                                     }
                                     rt.currentMode = "PERIODIC";
                                     rt.activePeriodicModeKey = modeKey;
-                                    acquireHardwareLocks(userId, [entry.valveNum], blockEndTs, modeKey);
+                                    acquireDeviceLocks(userId, [entry.valveNum], blockEndTs, modeKey);
                                     switchActiveValveInterlocked(entry.valveNum, () => {
                                         if (userId === activeUserId) updateMotorUI(true);
                                     }, blockRemSec, userId);
@@ -6856,7 +6926,7 @@
                             persistExecutedTokens(userId);
                             sendValveCommandDedup(item.entry.valveNum, "OFF", false, userId);
                             if (rt.valves[item.entry.valveNum]) rt.valves[item.entry.valveNum].state = "CLOSED";
-                            releaseHardwareLocks(userId, [item.entry.valveNum]);
+                            releaseDeviceLocks(userId, getDeviceAddrsForRun([item.entry.valveNum], userId));
                         }
                     } else {
                         for (const item of expiredValveEntries) {
@@ -6895,7 +6965,7 @@
                         }
                     }
                     if (shouldRest && rt.currentMode === "PERIODIC" && rt.activePeriodicModeKey === modeKey) {
-                        releaseHardwareLocks(userId);
+                        releaseDeviceLocks(userId);
                         clearUserRunRecord(userId);
                         const anyValveOn = Array.from({ length: maxV }, (_, i) => i + 1).some(v =>
                             (rt.valves[v] && rt.valves[v].state === "OPEN") || lastCmd.valves[v] === "ON"
@@ -6909,7 +6979,7 @@
                             }, userId);
                         } else if (!anyValveOn && rt.motorState === "ON") {
                             sendMotorCommandDedup("OFF", 0, false, userId);
-                            releaseHardwareLocks(userId);
+                            releaseDeviceLocks(userId);
                             if (userId === activeUserId) {
                                 updateMotorUI(false);
                                 updateRunDisplaysFromTimestamps(userId);
@@ -7156,7 +7226,7 @@
             }
             const totalSec = (manualTimer.hr * 3600) + (manualTimer.min * 60);
             const untilTs = totalSec > 0 ? (Date.now() + totalSec * 1000) : 0;
-            const conflict = checkHardwareConflict(ownerUserId, [vNum], true);
+            const conflict = checkDeviceConflict(ownerUserId, [vNum]);
             if (conflict.conflict) {
                 return showHardwareLockMessage(conflict.message);
             }
@@ -7172,7 +7242,7 @@
             rt.lastRemainingSec = 0;
             rt.currentMode = "MANUAL";
             rt.activePeriodicModeKey = null;
-            acquireHardwareLocks(ownerUserId, [vNum], untilTs, getModeLabel('manual'));
+            acquireDeviceLocks(ownerUserId, [vNum], untilTs, getModeLabel('manual'));
             saveUserRunRecord(ownerUserId, {
                 mode: "MANUAL",
                 runStartTs: nowTs,
@@ -7246,7 +7316,7 @@
             }
 
             if (currentItem.type === 'VALVE') {
-                acquireHardwareLocks(ownerUserId, [currentItem.valveNum], stepEndTs, rt.capturedCyclicPackKey || activePackKey);
+                acquireDeviceLocks(ownerUserId, [currentItem.valveNum], stepEndTs, rt.capturedCyclicPackKey || activePackKey);
                 switchActiveValveInterlocked(currentItem.valveNum, null, durationSec, ownerUserId);
             } else {
                 closeActiveValveWithHydraulicSafety(() => {
@@ -7294,14 +7364,16 @@
         }
 
         function triggerMotorShutdown(ownerUserId = activeUserId) {
-            const motorOwner = getMotorOwner();
             const rt = getRuntimeState(ownerUserId);
             const maxV = Math.max(4, getGlobalValveChannelsForUser(ownerUserId).length || 4);
+            const mDev = getPrimaryDeviceByRoleForUser("MOTOR", ownerUserId);
+            const mLock = mDev && mDev.addr ? getDeviceLock(mDev.addr) : getForeignDeviceLockForUser(ownerUserId);
             const hasOwnValveRun = !!rt.activeValve || Array.from({ length: maxV }, (_, i) => i + 1).some(v => rt.valves[v] && rt.valves[v].state === "OPEN");
-            if (motorOwner && motorOwner.userId !== ownerUserId) {
+            if (mLock && mLock.userId !== ownerUserId) {
                 if (!hasOwnValveRun) {
                     if (ownerUserId === activeUserId) {
-                        showHardwareLockMessage(`Motor in use by ${motorOwner.userId}${formatLockUntil(motorOwner.untilTs)}. Only ${motorOwner.userId} can stop this run.`);
+                        const lockAddr = (mDev && mDev.addr) || mLock.addr;
+                        showHardwareLockMessage(`${formatDeviceLockMessage(lockAddr, mLock)}. Only ${mLock.userId} can stop this run.`);
                     }
                     return;
                 }
@@ -7315,14 +7387,20 @@
             stopAllPeriodicModes(false, ownerUserId);
 
             for (let v = 1; v <= maxV; v++) {
+                const vAddrs = getDeviceAddrsForRun([v], ownerUserId);
+                const foreignOwned = vAddrs.some(a => {
+                    const lk = getDeviceLock(a);
+                    return lk && lk.userId !== ownerUserId;
+                });
+                if (foreignOwned) continue;
                 if (rt.valves[v] && rt.valves[v].state === "OPEN") {
                     sendValveCommandDedup(v, "OFF", true, ownerUserId);
                     rt.valves[v].state = "CLOSED";
-                } else if (!motorOwner || motorOwner.userId === ownerUserId) {
+                } else if (!mLock || mLock.userId === ownerUserId) {
                     sendValveCommandDedup(v, "OFF", true, ownerUserId);
                 }
             }
-            if (!motorOwner || motorOwner.userId === ownerUserId) {
+            if (!mLock || mLock.userId === ownerUserId) {
                 sendMotorCommandDedup("OFF", 0, false, ownerUserId);
             }
 
@@ -7333,7 +7411,7 @@
             rt.capturedCyclicSequence = null;
             rt.capturedCyclicPackKey = null;
             clearUserRunRecord(ownerUserId);
-            releaseHardwareLocks(ownerUserId);
+            releaseDeviceLocks(ownerUserId);
             recordMotorLogSession(ownerUserId);
             if (ownerUserId === activeUserId) {
                 updateMotorUI(false, true);
@@ -7371,12 +7449,12 @@
             const allowedAddrs = new Set(managedDevices.filter(d => d.role === "MOTOR" || d.role === "COMBINED").map(d => d.addr));
             const rawList = Array.isArray(nvsMotorLogs.logs) ? nvsMotorLogs.logs : [];
             const fallbackAddr = nvsMotorLogs.addr || ACTIVE_MOTOR_ADDRESS;
-            const motorOwner = getMotorOwner();
 
             rawList.forEach(item => {
                 const addr = item.addr || fallbackAddr;
                 if (!allowedAddrs.has(addr)) return;
-                if (motorOwner && motorOwner.userId !== activeUserId) return;
+                const lock = getDeviceLock(addr);
+                if (lock && lock.userId !== activeUserId) return;
                 const dateISO = (item.ts && item.ts > 0) ? getTodayISO(new Date(item.ts * 1000)) : selectedLogDateISO;
                 const key = `${addr}|${dateISO}`;
                 if (!grouped[key]) grouped[key] = { addr, date: dateISO, totalSec: 0 };
@@ -7384,7 +7462,8 @@
             });
 
             /* Include live/today session runtime only if the motor device is assigned to this user */
-            if (allowedAddrs.has(fallbackAddr) && (!motorOwner || motorOwner.userId === activeUserId)) {
+            const fallbackLock = getDeviceLock(fallbackAddr);
+            if (allowedAddrs.has(fallbackAddr) && (!fallbackLock || fallbackLock.userId === activeUserId)) {
                 const todayISO = getTodayISO(new Date());
                 const liveTodaySec = getMotorSecondsForISO(todayISO, activeUserId);
                 const todayKey = `${fallbackAddr}|${todayISO}`;

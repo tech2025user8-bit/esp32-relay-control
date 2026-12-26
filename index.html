@@ -2477,7 +2477,43 @@
         }
 
         const deviceLocks = {};
+        const deviceStatus = {};
         let nextRunSeq = 1;
+
+        function getDeviceStatus(addr) {
+            if (!addr) return null;
+            if (!deviceStatus[addr]) {
+                deviceStatus[addr] = { motor: "OFF", valves: {}, remainingSec: 0, updatedAt: 0, synced: false };
+            }
+            return deviceStatus[addr];
+        }
+
+        function isDeviceSyncing(addr) {
+            return !!(isInitialDeviceSyncing && addr && syncPendingDevices.has(addr) && (!deviceStatus[addr] || !deviceStatus[addr].synced));
+        }
+
+        function getLiveValveStateForChannel(vNum, userId = activeUserId) {
+            const entry = getGlobalValveChannelsForUser(userId).find(c => c.globalNum === vNum);
+            if (entry && entry.addr && deviceStatus[entry.addr] && deviceStatus[entry.addr].valves[entry.localValveNum]) {
+                return deviceStatus[entry.addr].valves[entry.localValveNum];
+            }
+            const rt = getRuntimeState(userId);
+            return (rt.valves[vNum] && rt.valves[vNum].state) ? rt.valves[vNum].state : "CLOSED";
+        }
+
+        function getLiveOpenValve(userId = activeUserId) {
+            const rt = getRuntimeState(userId);
+            const channels = getGlobalValveChannelsForUser(userId);
+            for (const ch of channels) {
+                if (ch.addr && deviceStatus[ch.addr] && deviceStatus[ch.addr].valves[ch.localValveNum] === "OPEN") {
+                    return ch.globalNum;
+                }
+            }
+            if (rt.activeValve && rt.valves[rt.activeValve] && rt.valves[rt.activeValve].state === "OPEN") {
+                return rt.activeValve;
+            }
+            return null;
+        }
 
         function createEmptyLogStore() {
             return { motorLogs: [], valveDailyMatrix: {}, dailyMotorSeconds: {}, dailyTimelineEvents: {} };
@@ -2991,13 +3027,14 @@
                 }
             }
 
-            const activeLabel = rt.activeValve
-                ? `Active: ${getValveLabel(rt.activeValve)}`
+            const liveV = getLiveOpenValve(userId);
+            const activeLabel = liveV
+                ? `Active: ${getValveLabel(liveV)}`
                 : (rec && rec.stepType === "OFF_TIMER" ? "Resting (OFF TIME)" : "Running");
             setElementTextContentIfChanged("motorActiveValveText", activeLabel);
 
             if (nextCard) {
-                if (rec && rec.nextLabel && nextStartTs > 0) {
+                if (rec && rec.nextLabel && nextStartTs > now) {
                     const nextRemSec = Math.max(0, Math.floor((nextStartTs - now) / 1000));
                     const m = Math.floor(nextRemSec / 60).toString().padStart(2, '0');
                     const s = (nextRemSec % 60).toString().padStart(2, '0');
@@ -3320,16 +3357,23 @@
             /* 3. All Valve Status Modal rows */
             const statusTbody = document.getElementById("valveStatusTableBody");
             if (statusTbody) {
+                const channels = getGlobalValveChannels();
                 let rowsHtml = "";
                 for (let v = 1; v <= vCount; v++) {
                     const st = systemState.valves[v] || { state: "CLOSED", lastRun: "Never" };
-                    const isOpen = st.state === "OPEN";
+                    const ch = channels.find(c => c.globalNum === v);
+                    const syncing = ch && isDeviceSyncing(ch.addr);
+                    const liveState = getLiveValveStateForChannel(v, activeUserId);
+                    const isOpen = liveState === "OPEN";
+                    const pillCls = syncing ? "connecting" : (isOpen ? "online" : "offline");
+                    const pillTxt = syncing ? "Syncing..." : (isOpen ? "OPEN" : "CLOSED");
+                    const logTxt = syncing ? "Syncing with devices..." : (isOpen ? "Active / Open" : "Offline / Standby");
                     rowsHtml += `
                       <tr>
                         <td id="modalVName${v}">${getValveLabel(v)}</td>
-                        <td><span class="status-pill ${isOpen ? 'online' : 'offline'}" id="modalVBadge${v}">${isOpen ? 'OPEN' : 'CLOSED'}</span></td>
+                        <td><span class="status-pill ${pillCls}" id="modalVBadge${v}">${pillTxt}</span></td>
                         <td id="modalVLast${v}" style="font-family: monospace; font-size: 12px; color: #047857;">${st.lastRun || 'Never'}</td>
-                        <td id="modalVLog${v}">${isOpen ? 'Active / Open' : 'Offline / Standby'}</td>
+                        <td id="modalVLog${v}">${logTxt}</td>
                       </tr>`;
                 }
                 setHtmlIfChanged(statusTbody, rowsHtml);
@@ -4552,13 +4596,17 @@
                 }
             });
             const rt = getRuntimeState(activeUserId);
+            syncDynamicChannelUI();
             updateMotorUI(rt.motorState === "ON", true);
             renderActiveValveDisplay();
             updateRunDisplaysFromTimestamps(activeUserId);
         }
 
         function markDeviceSynced(addr) {
-            if (!isInitialDeviceSyncing || !addr) return;
+            if (!addr) return;
+            const ds = getDeviceStatus(addr);
+            if (ds) ds.synced = true;
+            if (!isInitialDeviceSyncing) return;
             syncPendingDevices.delete(addr);
             if (syncPendingDevices.size === 0) {
                 finishInitialDeviceSync();
@@ -4569,7 +4617,11 @@
             syncPendingDevices.clear();
             ALL_USER_IDS.forEach(uid => {
                 getManagedDevicesForUser(uid).forEach(dev => {
-                    if (dev && dev.addr) syncPendingDevices.add(dev.addr);
+                    if (dev && dev.addr) {
+                        syncPendingDevices.add(dev.addr);
+                        const ds = getDeviceStatus(dev.addr);
+                        if (ds) ds.synced = false;
+                    }
                 });
             });
             if (syncPendingDevices.size === 0) {
@@ -5028,7 +5080,6 @@
                 return;
             }
             markDeviceHeartbeat(sourceAddr, true);
-            markDeviceSynced(sourceAddr);
 
             if (handleDeviceOtaTelemetry(sourceAddr, payload)) {
                 return;
@@ -5053,6 +5104,8 @@
             if (payload.startsWith("MOTOR_REM:")) {
                 const remSec = parseInt(payload.split(":")[1], 10);
                 if (!Number.isNaN(remSec)) {
+                    const ds = getDeviceStatus(sourceMotorAddr);
+                    if (ds) { ds.remainingSec = remSec; ds.updatedAt = Date.now(); }
                     const nowTs = Date.now();
                     const existingEndTs = (rt.runRecord && Number.isFinite(Number(rt.runRecord.stepEndTs))) ? Number(rt.runRecord.stepEndTs) : 0;
                     const localRemSec = existingEndTs > 0 ? Math.max(0, Math.floor((existingEndTs - nowTs) / 1000)) : -1;
@@ -5130,6 +5183,9 @@
             }
 
             if (payload === "MOTOR_ON") {
+                const ds = getDeviceStatus(sourceMotorAddr);
+                if (ds) { ds.motor = "ON"; ds.updatedAt = Date.now(); }
+                markDeviceSynced(sourceMotorAddr);
                 const wasOn = rt.motorState === "ON";
                 lastCmd.motor = "ON";
                 rt.activeMotorAddr = sourceMotorAddr;
@@ -5147,6 +5203,8 @@
                         acquireDeviceLocks(storedOwner, [], rt.runEndTs || 0, rt.currentMode || "SYNC", [sourceMotorAddr]);
                     } else {
                         deviceLocks[sourceMotorAddr] = { userId: "UNKNOWN", runId: "EXT", untilTs: 0, mode: "EXTERNAL" };
+                        rt.restoredFromDevice = true;
+                        if (!rt.currentMode) rt.currentMode = "RESTORED";
                     }
                 }
                 persistRuntimeAndLocks();
@@ -5155,6 +5213,9 @@
                 }
                 if (telemetryUserId === activeUserId) updateMotorUI(true, true);
             } else if (payload === "MOTOR_OFF") {
+                const ds = getDeviceStatus(sourceMotorAddr);
+                if (ds) { ds.motor = "OFF"; ds.remainingSec = 0; ds.updatedAt = Date.now(); }
+                markDeviceSynced(sourceMotorAddr);
                 if (rt.motorState === "ON" && rt.activeMotorAddr && rt.activeMotorAddr !== sourceMotorAddr) {
                     return;
                 }
@@ -5173,6 +5234,7 @@
                 rt.motorState = "OFF";
                 rt.activeMotorAddr = null;
                 rt.lastRemainingSec = 0;
+                rt.restoredFromDevice = false;
                 if (!rt.countdownInterval) {
                     rt.currentMode = null;
                     rt.activePeriodicModeKey = null;
@@ -5185,19 +5247,23 @@
                 }
                 if (telemetryUserId === activeUserId) {
                     updateMotorUI(false, true);
+                    syncDynamicChannelUI();
                     updateRunDisplaysFromTimestamps(telemetryUserId);
                 }
             } else if (payload.startsWith("VALVE")) {
                 const match = payload.match(/VALVE(\d)_(ON|OFF)/);
                 if (match) {
                     const localVNum = parseInt(match[1], 10);
+                    const state = match[2];
+                    const ds = getDeviceStatus(sourceAddr);
+                    if (ds) { ds.valves[localVNum] = (state === "ON" ? "OPEN" : "CLOSED"); ds.updatedAt = Date.now(); }
+                    markDeviceSynced(sourceAddr);
                     const chLock = getDeviceLock(sourceAddr);
                     const valveOwnerId = (chLock && chLock.userId && chLock.userId !== "UNKNOWN") ? chLock.userId : telemetryUserId;
                     const vRt = getRuntimeState(valveOwnerId);
                     const vLastCmd = getLastCommandSent(valveOwnerId);
                     const mappedEntry = getGlobalValveChannelsForUser(valveOwnerId).find(v => v.addr === sourceAddr && v.localValveNum === localVNum);
                     const vNum = mappedEntry ? mappedEntry.globalNum : localVNum;
-                    const state = match[2];
                     const vLabel = mappedEntry ? mappedEntry.name : `Valve ${vNum}`;
                     const valveDevAddr = (topic === MQTT_CONFIG.simStatusTopic || topic === MQTT_CONFIG.combinedStatusTopic)
                         ? sourceAddr
@@ -5217,6 +5283,8 @@
                                 acquireDeviceLocks(storedOwner, [], vRt.runEndTs || 0, vRt.currentMode || "SYNC", [sourceAddr]);
                             } else {
                                 deviceLocks[sourceAddr] = { userId: "UNKNOWN", runId: "EXT", untilTs: 0, mode: "EXTERNAL" };
+                                vRt.restoredFromDevice = true;
+                                if (!vRt.currentMode) vRt.currentMode = "RESTORED";
                             }
                         }
                         if (prevValveState !== "OPEN") {
@@ -5278,13 +5346,13 @@
                 return;
             }
 
-            const activeV = systemState.activeValve;
-            if (activeV && systemState.valves[activeV].state === "OPEN") {
+            const activeV = getLiveOpenValve(activeUserId);
+            if (activeV) {
                 const key = `O:${activeV}:${getValveLabel(activeV)}`;
                 if (lastActiveValveRenderKey === key) return;
                 lastActiveValveRenderKey = key;
                 const recEnd = systemState.runRecord && systemState.runRecord.stepEndTs > 0
-                    ? Math.max(0, Math.floor((systemState.runRecord.stepEndTs - Date.now()) / 1000))
+                    ? Math.max(0, Math.round((systemState.runRecord.stepEndTs - Date.now()) / 1000))
                     : (systemState.lastRemainingSec || 0);
                 const initRem = (recEnd > 0) ? formatTimerSec(recEnd) : (systemState.motorSyncingZero ? "Syncing" : "--:--");
                 container.innerHTML = `
@@ -5306,7 +5374,7 @@
                     ? `
           <div class="standby-valve-tile">
             <i class="fa-solid fa-rotate fa-spin" style="font-size: 20px; margin-bottom: 6px; display: block; color: var(--primary);"></i>
-            Syncing with device...
+            Syncing with devices...
           </div>`
                     : `
           <div class="standby-valve-tile">
@@ -5318,8 +5386,15 @@
 
         function updateModalValveBadges(vNum) {
             const modalBadge = document.getElementById(`modalVBadge${vNum}`);
-            if (!modalBadge || !systemState.valves[vNum]) return;
-            if (systemState.valves[vNum].state === "OPEN") {
+            if (!modalBadge) return;
+            const ch = getGlobalValveChannels().find(c => c.globalNum === vNum);
+            if (ch && isDeviceSyncing(ch.addr)) {
+                modalBadge.className = "status-pill connecting";
+                modalBadge.innerText = "Syncing...";
+                return;
+            }
+            const liveState = getLiveValveStateForChannel(vNum, activeUserId);
+            if (liveState === "OPEN") {
                 modalBadge.className = "status-pill online"; modalBadge.innerText = "OPEN";
             } else {
                 modalBadge.className = "status-pill offline"; modalBadge.innerText = "CLOSED";
@@ -5380,16 +5455,20 @@
             if (isOn) {
                 badge.className = "state-badge on";
                 setHtmlIfChanged(badge, '<i class="fa-solid fa-power-off"></i> ON');
-                const modeLabel = systemState.currentMode === 'PERIODIC'
-                    ? `${getModeLabel(systemState.activePeriodicModeKey === 'periodic2' ? 'periodic2' : 'periodic1')}`
-                    : (systemState.currentMode === 'MANUAL' ? getModeLabel('manual') : `${getModeLabel(cyclicKey === 'cyclic2' ? 'cyclic2' : 'cyclic1')}`);
-                setHtmlIfChanged(bannerText, `${getMotorLabel()} Running • <b>${modeLabel}</b>`);
+                if (systemState.restoredFromDevice && (!systemState.currentMode || systemState.currentMode === "RESTORED")) {
+                    setHtmlIfChanged(bannerText, `${getMotorLabel()} • <b>Running (restored from device)</b>`);
+                } else {
+                    const modeLabel = systemState.currentMode === 'PERIODIC'
+                        ? `${getModeLabel(systemState.activePeriodicModeKey === 'periodic2' ? 'periodic2' : 'periodic1')}`
+                        : (systemState.currentMode === 'MANUAL' ? getModeLabel('manual') : `${getModeLabel(cyclicKey === 'cyclic2' ? 'cyclic2' : 'cyclic1')}`);
+                    setHtmlIfChanged(bannerText, `${getMotorLabel()} Running • <b>${modeLabel}</b>`);
+                }
             } else if (isInitialDeviceSyncing && !systemState.currentMode && !systemState.activeValve) {
                 badge.className = "state-badge off";
                 setHtmlIfChanged(badge, '<i class="fa-solid fa-rotate fa-spin"></i> Syncing...');
                 setTextIfChanged("motorRemainingTime", "--:--");
-                setTextIfChanged("motorActiveValveText", "Syncing with device...");
-                setTextIfChanged("motorModeBannerText", "Syncing with device...");
+                setTextIfChanged("motorActiveValveText", "Syncing with devices...");
+                setTextIfChanged("motorModeBannerText", "Syncing with devices...");
             } else {
                 badge.className = "state-badge off";
                 setHtmlIfChanged(badge, '<i class="fa-solid fa-power-off"></i> OFF');
